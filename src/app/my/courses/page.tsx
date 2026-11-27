@@ -19,7 +19,13 @@ export default async function CoursesPage() {
     curriculum = cur.curriculum;
   } catch (e) {
     if (isUnauthorized(e)) redirect('/login');
-    throw e;
+    return (
+      <main className="max-w-xl mx-auto px-4 sm:px-6 py-24 text-center">
+        <h1 className="text-[24px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">Courses are temporarily unavailable</h1>
+        <p className="mt-2 text-[15px] text-stone-600 dark:text-stone-400">Could not reach the SPURA API server. Please ensure the backend service is running.</p>
+        <Link href="/my/courses" className="mt-6 inline-flex h-11 items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-5 text-sm text-stone-950 font-semibold transition-colors">Retry</Link>
+      </main>
+    );
   }
 
   const active = enrollments.filter((e) => e.state === 'active');
@@ -70,7 +76,7 @@ export default async function CoursesPage() {
             const pct = total > 0 ? Math.round((done / total) * 100) : 0;
             return (
               <li key={e.id} className="card-calm rounded-2xl p-6 flex flex-col">
-                <p className="text-[12px] font-medium uppercase tracking-wide text-amber-400">
+                <p className="text-[12px] font-medium uppercase tracking-wide text-amber-600 dark:text-amber-400">
                   {e.batchName}
                 </p>
                 <h2 className="mt-1 text-[19px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">

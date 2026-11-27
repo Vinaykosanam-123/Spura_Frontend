@@ -37,11 +37,18 @@ export default function MockRunPage() {
 
   useEffect(() => {
     let active = true;
+    let t: ReturnType<typeof setInterval> | null = null;
+    let clock: ReturnType<typeof setInterval> | null = null;
     const sync = () => {
       api
         .mockDetail(id)
         .then((d) => {
-          if (active) setMock(d.assessment);
+          if (!active) return;
+          setMock(d.assessment);
+          if (d.assessment.status !== 'active') {
+            if (t) { clearInterval(t); t = null; }
+            if (clock) { clearInterval(clock); clock = null; }
+          }
         })
         .catch((e: unknown) => {
           if (!active) return;
@@ -50,9 +57,13 @@ export default function MockRunPage() {
         });
     };
     sync();
-    const t = setInterval(sync, 20000);
-    const clock = setInterval(() => setNow(Date.now()), 1000);
-    return () => { active = false; clearInterval(t); clearInterval(clock); };
+    t = setInterval(sync, 20000);
+    clock = setInterval(() => setNow(Date.now()), 1000);
+    return () => {
+      active = false;
+      if (t) clearInterval(t);
+      if (clock) clearInterval(clock);
+    };
   }, [id, router]);
 
   if (error && !mock) {

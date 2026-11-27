@@ -39,6 +39,7 @@ export default function ContestDetailPage() {
 
   useEffect(() => {
     let active = true;
+    let t: ReturnType<typeof setInterval> | null = null;
     const sync = () => {
       api
         .contestDetail(id)
@@ -49,7 +50,12 @@ export default function ContestDetailPage() {
           setQuestions(d.questions);
           setBoard(d.leaderboard);
           setMyScore(d.myScore);
+          setJoined(Boolean(d.joined || d.myScore != null));
           setMeta(`${d.contest.difficulty} · ${d.contest.durationMinutes} min${d.contest.companyName ? ` · ${d.contest.companyName}` : ''}`);
+          if (d.contest.state === 'ended' && t) {
+            clearInterval(t);
+            t = null;
+          }
         })
         .catch((e: unknown) => {
           if (!active) return;
@@ -58,10 +64,10 @@ export default function ContestDetailPage() {
         });
     };
     sync();
-    const t = setInterval(sync, 30000);
+    t = setInterval(sync, 30000);
     return () => {
       active = false;
-      clearInterval(t);
+      if (t) clearInterval(t);
     };
   }, [id, router]);
 

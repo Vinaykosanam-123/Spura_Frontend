@@ -5,8 +5,18 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 const MAX_OUTPUT_BYTES = 64 * 1024;
+const MAX_CODE_CHARS = 100_000;
+const MAX_STDIN_CHARS = 50_000;
 const COMPILE_TIMEOUT_MS = 8000;
 const RUN_TIMEOUT_MS = 4000;
+
+function extractCompilerErrorLine(stderr: string, filename: string): number | undefined {
+  const escaped = filename.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = stderr.match(new RegExp(`${escaped}:(\\d+):`));
+  if (!match) return undefined;
+  const line = Number(match[1]);
+  return Number.isInteger(line) && line > 0 ? line : undefined;
+}
 
 function runProcess(
   cmd: string,
@@ -19,11 +29,19 @@ function runProcess(
     const child = spawn(cmd, args, {
       cwd,
       stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env, PATH: process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin", LANG: "C.UTF-8" },
+      env: {
+        NODE_ENV: process.env.NODE_ENV ?? "production",
+        PATH: process.env.PATH ?? "/usr/bin:/bin:/usr/local/bin",
+        HOME: cwd,
+        TMPDIR: cwd,
+        LANG: "C.UTF-8",
+      },
     });
 
-    let stdout = "";
-    let stderr = "";
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    let stdoutBytes = 0;
+    let stderrBytes = 0;
     let timedOut = false;
 
     const timer = setTimeout(() => {
@@ -32,38 +50,61 @@ function runProcess(
     }, timeoutMs);
 
     child.stdout.on("data", (chunk: Buffer) => {
-      if (stdout.length < MAX_OUTPUT_BYTES) {
-        stdout += chunk.toString("utf8").slice(0, MAX_OUTPUT_BYTES - stdout.length);
+      if (stdoutBytes < MAX_OUTPUT_BYTES) {
+        const slice = chunk.subarray(0, MAX_OUTPUT_BYTES - stdoutBytes);
+        stdoutChunks.push(slice);
+        stdoutBytes += slice.byteLength;
       }
     });
 
     child.stderr.on("data", (chunk: Buffer) => {
-      if (stderr.length < MAX_OUTPUT_BYTES) {
-        stderr += chunk.toString("utf8").slice(0, MAX_OUTPUT_BYTES - stderr.length);
+      if (stderrBytes < MAX_OUTPUT_BYTES) {
+        const slice = chunk.subarray(0, MAX_OUTPUT_BYTES - stderrBytes);
+        stderrChunks.push(slice);
+        stderrBytes += slice.byteLength;
       }
+    });
+
+    child.stdin.on("error", () => {
+      // Ignore EPIPE when child process exits before reading all stdin
     });
 
     child.on("error", (err) => {
       clearTimeout(timer);
+      const stdout = Buffer.concat(stdoutChunks).toString("utf8");
+      const stderr = Buffer.concat(stderrChunks).toString("utf8");
       resolve({ stdout, stderr: stderr || err.message, exitCode: 1, timedOut });
     });
 
     child.on("close", (code) => {
       clearTimeout(timer);
+      const stdout = Buffer.concat(stdoutChunks).toString("utf8");
+      const stderr = Buffer.concat(stderrChunks).toString("utf8");
       resolve({ stdout, stderr, exitCode: code, timedOut });
     });
 
-    if (stdin) {
-      child.stdin.write(stdin);
+    try {
+      if (stdin) {
+        child.stdin.write(stdin);
+      }
+      child.stdin.end();
+    } catch {
+      // Ignore synchronous stream write errors if child already closed
     }
-    child.stdin.end();
   });
 }
 
 export async function POST(req: Request) {
   let workDir: string | null = null;
   try {
-    const body = (await req.json()) as {
+    const rawBody = await req.json().catch(() => null);
+    if (!rawBody || typeof rawBody !== "object") {
+      return NextResponse.json(
+        { stdout: "", error: { message: "Invalid JSON request body." } },
+        { status: 400 }
+      );
+    }
+    const body = rawBody as {
       language?: string;
       code?: string;
       stdin?: string;
@@ -76,6 +117,13 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { stdout: "", error: { message: "Unsupported language or empty source code." } },
         { status: 400 }
+      );
+    }
+
+    if (code.length > MAX_CODE_CHARS || stdin.length > MAX_STDIN_CHARS) {
+      return NextResponse.json(
+        { stdout: "", error: { message: "Source code or stdin exceeds maximum allowed size." } },
+        { status: 413 }
       );
     }
 
@@ -100,9 +148,13 @@ export async function POST(req: Request) {
         });
       }
       if (compileRes.exitCode !== 0) {
+        const msg = compileRes.stderr.trim() || "C++ compilation failed.";
         return NextResponse.json({
           stdout: "",
-          error: { message: compileRes.stderr.trim() || "C++ compilation failed." },
+          error: {
+            message: msg,
+            line: extractCompilerErrorLine(msg, "main.cpp"),
+          },
         });
       }
 
@@ -143,9 +195,13 @@ export async function POST(req: Request) {
       });
     }
     if (compileRes.exitCode !== 0) {
+      const msg = compileRes.stderr.trim() || "Java compilation failed.";
       return NextResponse.json({
         stdout: "",
-        error: { message: compileRes.stderr.trim() || "Java compilation failed." },
+        error: {
+          message: msg,
+          line: extractCompilerErrorLine(msg, "Main.java"),
+        },
       });
     }
 

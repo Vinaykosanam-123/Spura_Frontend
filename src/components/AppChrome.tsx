@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import ThemeToggle from '@/components/ThemeToggle';
 import LogoutButton from '@/components/LogoutButton';
+import SpuraLogo from '@/components/SpuraLogo';
 import { api } from '@/lib/api';
 import type { User } from '@/lib/types';
 
@@ -16,10 +17,14 @@ function isStudentPath(path: string): boolean {
 
 const TABS = [
   { href: '/my', label: 'Dashboard', match: ['/my'] },
-  { href: '/my/courses', label: 'My Courses', match: ['/my/courses', '/my/curriculum', '/my/lessons'] },
+  { href: '/my/courses', label: 'My Courses', match: ['/my/courses', '/my/curriculum', '/my/lessons', '/my/questions'] },
+  { href: '/my/live', label: 'Live Classes', match: ['/my/live'] },
+  { href: '/my/recordings', label: 'Recordings', match: ['/my/recordings'] },
   { href: '/practice', label: 'Practice', match: ['/practice', '/bank'] },
   { href: '/visualize', label: 'Visualizers', match: ['/visualize'] },
   { href: '/contests', label: 'Contests', match: ['/contests'] },
+  { href: '/my/progress', label: 'Progress', match: ['/my/progress'] },
+  { href: '/my/announcements', label: 'Announcements', match: ['/my/announcements'] },
   { href: '/my/notifications', label: 'Notifications', match: ['/my/notifications'] },
   { href: '/my/orders', label: 'Orders & Billing', match: ['/my/orders'] },
   { href: '/my/feedback', label: 'Feedback', match: ['/my/feedback'] },
@@ -52,7 +57,9 @@ function StudentShell({
   authChecked: boolean;
 }) {
   const pathname = usePathname();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
+  const menuOpen = openMenuPath === pathname;
+  const setMenuOpen = (next: boolean) => setOpenMenuPath(next ? pathname : null);
   const linkCls = (active: boolean) =>
     `flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
       active
@@ -69,16 +76,22 @@ function StudentShell({
     isAdmin ||
     Boolean(user?.roles?.includes('mentor') || user?.roles?.includes('instructor'));
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuPath(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [menuOpen]);
+
   return (
-    <div className="min-h-full flex flex-col bg-[#FAF9F6] dark:bg-[#090C10] text-stone-900 dark:text-slate-50">
-      {/* Desktop top header */}
-      <header className="hidden md:block sticky top-0 z-50 border-b border-stone-200 dark:border-white/10 bg-white/95 dark:bg-[#080B11]/90 backdrop-blur-md">
+    <div className="min-h-screen flex flex-col bg-[#FAF9F6] dark:bg-[#090C10] text-stone-900 dark:text-slate-50">
+      {/* Desktop top header (fixed to viewport) */}
+      <header className="hidden md:block fixed top-0 left-0 right-0 z-50 border-b border-stone-200 dark:border-white/10 bg-white/95 dark:bg-[#080B11]/95 backdrop-blur-md">
         <nav className="px-6 h-16 flex items-center gap-4" aria-label="Brand">
           <Link href="/" className="flex items-center gap-2.5 shrink-0" aria-label="SPURA home">
-            <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-gradient-to-br from-amber-400 to-orange-500 text-stone-950 text-[13px] font-extrabold shadow-md shadow-amber-500/20">
-              SP
-            </span>
-            <span className="text-[16px] font-bold tracking-tight text-stone-900 dark:text-white">SPURA</span>
+            <SpuraLogo size="md" />
           </Link>
           <div className="hidden lg:flex items-center gap-1 ml-4 pl-4 border-l border-stone-200 dark:border-white/10 text-xs font-medium">
             <Link
@@ -162,35 +175,30 @@ function StudentShell({
           ) : null}
         </nav>
       </header>
-      <div className="flex-1 md:flex min-h-0">
-        {/* Mobile top bar */}
-        <header className="md:hidden sticky top-0 z-50 border-b border-stone-200 dark:border-white/10 bg-white/95 dark:bg-[#080B11]/90 backdrop-blur-md">
-          <nav className="px-4 h-16 flex items-center" aria-label="Student">
-            <Link href="/" className="flex items-center gap-2" aria-label="SPURA home">
-              <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-gradient-to-br from-amber-400 to-orange-500 text-stone-950 text-[13px] font-extrabold">
-                SP
-              </span>
-              <span className="font-bold text-stone-900 dark:text-white text-sm">SPURA</span>
-            </Link>
-            <div className="flex-1" />
-            <ThemeToggle />
-            <button
-              onClick={() => setMenuOpen(true)}
-              aria-label="Open menu"
-              className="ml-1 flex h-10 w-10 items-center justify-center rounded-xl text-stone-700 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-white/10 text-xl"
-            >
-              ☰
-            </button>
-          </nav>
-        </header>
+      {/* Mobile top bar (fixed to viewport) */}
+      <header className="md:hidden fixed top-0 left-0 right-0 z-50 border-b border-stone-200 dark:border-white/10 bg-white/95 dark:bg-[#080B11]/95 backdrop-blur-md">
+        <nav className="px-4 h-16 flex items-center" aria-label="Student">
+          <Link href="/" className="flex items-center gap-2" aria-label="SPURA home">
+            <SpuraLogo size="sm" />
+          </Link>
+          <div className="flex-1" />
+          <ThemeToggle />
+          <button
+            onClick={() => setMenuOpen(true)}
+            aria-label="Open menu"
+            className="ml-1 flex h-10 w-10 items-center justify-center rounded-xl text-stone-700 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-white/10 text-xl"
+          >
+            ☰
+          </button>
+        </nav>
+      </header>
+      <div className="flex-1 md:flex min-h-0 pt-16">
         {menuOpen && (
           <div className="md:hidden fixed inset-0 z-[60]" role="dialog" aria-label="Menu">
             <div className="absolute inset-0 bg-black/60" onClick={() => setMenuOpen(false)} />
             <div className="absolute left-0 top-0 bottom-0 w-64 bg-white dark:bg-[#0F1319] border-r border-stone-200 dark:border-white/10 p-4 flex flex-col gap-1 overflow-y-auto">
               <div className="flex items-center justify-between px-2 py-2 mb-1">
-                <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-gradient-to-br from-amber-400 to-orange-500 text-stone-950 text-[13px] font-extrabold">
-                  SP
-                </span>
+                <SpuraLogo size="sm" />
                 <button
                   onClick={() => setMenuOpen(false)}
                   aria-label="Close menu"
@@ -217,19 +225,19 @@ function StudentShell({
                 </Link>
               ))}
               <div className="mt-3 pt-3 border-t border-stone-200 dark:border-white/10 flex flex-col gap-1">
-                <Link href="/coding" onClick={() => setMenuOpen(false)} className={linkCls(false)}>
+                <Link href="/coding" onClick={() => setMenuOpen(false)} className={linkCls(pathname.startsWith('/coding'))}>
                   Coding Compiler
                 </Link>
-                <Link href="/courses" onClick={() => setMenuOpen(false)} className={linkCls(false)}>
+                <Link href="/courses" onClick={() => setMenuOpen(false)} className={linkCls(pathname.startsWith('/courses'))}>
                   Course Roadmap
                 </Link>
                 {isStaff && (
-                  <Link href="/studio" onClick={() => setMenuOpen(false)} className={linkCls(false)}>
+                  <Link href="/studio" onClick={() => setMenuOpen(false)} className={linkCls(pathname.startsWith('/studio'))}>
                     Course Studio
                   </Link>
                 )}
                 {isAdmin && (
-                  <Link href="/admin" onClick={() => setMenuOpen(false)} className={linkCls(false)}>
+                  <Link href="/admin" onClick={() => setMenuOpen(false)} className={linkCls(pathname.startsWith('/admin'))}>
                     Admin Console
                   </Link>
                 )}
@@ -260,8 +268,8 @@ function StudentShell({
             </div>
           </div>
         )}
-        {/* Desktop left sidebar */}
-        <aside className="hidden md:flex w-60 shrink-0 flex-col border-r border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319]/90 sticky top-16 h-[calc(100vh-4rem)] p-4 gap-1 overflow-y-auto">
+        {/* Desktop left sidebar (fixed to viewport so it never scrolls with page content) */}
+        <aside className="hidden md:flex md:fixed md:top-16 md:left-0 md:bottom-0 md:z-40 w-60 shrink-0 flex-col border-r border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319]/95 backdrop-blur-md p-4 gap-1 overflow-y-auto">
           <nav className="flex flex-col gap-1" aria-label="Student">
             {TABS.map((t) => (
               <Link
@@ -278,10 +286,10 @@ function StudentShell({
             <p className="px-4 pb-1 text-[10px] font-semibold uppercase tracking-wider text-stone-400 dark:text-slate-500">
               Interactive Labs
             </p>
-            <Link href="/coding" className={linkCls(false)}>
+            <Link href="/coding" className={linkCls(pathname.startsWith('/coding'))}>
               Coding Compiler
             </Link>
-            <Link href="/courses" className={linkCls(false)}>
+            <Link href="/courses" className={linkCls(pathname.startsWith('/courses'))}>
               Course Roadmap
             </Link>
             {isStaff && (
@@ -296,7 +304,7 @@ function StudentShell({
             )}
           </div>
         </aside>
-        <div className="flex-1 flex flex-col min-w-0">{children}</div>
+        <div className="flex-1 flex flex-col min-w-0 md:pl-60">{children}</div>
       </div>
     </div>
   );
@@ -313,11 +321,22 @@ const SITE_NAV_ITEMS = [
 
 function SiteHeader({ user, authChecked }: { user: User | null; authChecked: boolean }) {
   const pathname = usePathname();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
+  const mobileMenuOpen = openMenuPath === pathname;
+  const setMobileMenuOpen = (next: boolean) => setOpenMenuPath(next ? pathname : null);
   const isAdmin = Boolean(user?.roles?.includes('admin'));
   const isStaff =
     isAdmin ||
     Boolean(user?.roles?.includes('mentor') || user?.roles?.includes('instructor'));
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpenMenuPath(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [mobileMenuOpen]);
 
   return (
     <header className="sticky top-0 z-50 border-b border-stone-200 dark:border-white/10 bg-white/95 dark:bg-[#080B11]/95 backdrop-blur-md">
@@ -326,15 +345,7 @@ function SiteHeader({ user, authChecked }: { user: User | null; authChecked: boo
         aria-label="Main"
       >
         <Link href="/" className="flex items-center gap-2 group shrink-0" aria-label="SPURA home">
-          <span className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-gradient-to-br from-amber-400 to-orange-500 text-stone-950 text-[13px] font-extrabold shadow-md shadow-amber-500/20">
-            SP
-          </span>
-          <span className="text-[16px] sm:text-[17px] font-bold tracking-tight text-stone-900 dark:text-white flex items-center gap-1.5">
-            SPURA
-            <span className="hidden sm:inline-block text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
-              Batch 2.0
-            </span>
-          </span>
+          <SpuraLogo size="md" badge="Batch 2.0" />
         </Link>
 
         <div className="flex items-center gap-1 sm:gap-1.5">
@@ -421,10 +432,7 @@ function SiteHeader({ user, authChecked }: { user: User | null; authChecked: boo
           <div className="fixed right-0 top-0 bottom-0 w-72 max-w-[85vw] bg-white dark:bg-[#0F1319] border-l border-stone-200 dark:border-white/10 p-4 flex flex-col gap-1.5 overflow-y-auto shadow-2xl">
             <div className="flex items-center justify-between pb-3 mb-2 border-b border-stone-200 dark:border-white/10">
               <div className="flex items-center gap-2">
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 text-stone-950 text-xs font-extrabold">
-                  SP
-                </span>
-                <span className="font-bold text-stone-900 dark:text-white text-sm">SPURA Navigation</span>
+                <SpuraLogo size="sm" />
               </div>
               <button
                 type="button"
@@ -549,10 +557,7 @@ function SiteFooter() {
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-8 mb-8">
           <div>
             <div className="flex items-center gap-2 mb-3">
-              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-amber-400 to-orange-500 text-stone-950 text-xs font-extrabold">
-                SP
-              </span>
-              <span className="font-bold text-stone-900 dark:text-white text-base">SPURA</span>
+              <SpuraLogo size="md" />
             </div>
             <p className="text-xs leading-relaxed text-stone-600 dark:text-stone-400">
               India&apos;s first visual algorithmic learning platform. Placement bootcamp in Telugu
@@ -595,7 +600,7 @@ function SiteFooter() {
               <Link href="/visualize?tab=bst" className="hover:text-stone-950 dark:hover:text-white">
                 Binary Search Tree
               </Link>
-              <Link href="/visualize?tab=stack" className="hover:text-stone-950 dark:hover:text-white">
+              <Link href="/visualize?tab=stack-queue" className="hover:text-stone-950 dark:hover:text-white">
                 Stack &amp; Queue LIFO
               </Link>
               <Link href="/visualize?tab=graph" className="hover:text-stone-950 dark:hover:text-white">
@@ -679,7 +684,9 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
     <>
       <SiteHeader user={user} authChecked={authChecked} />
       <div className="flex-1 flex flex-col">{children}</div>
-      {!pathname.startsWith('/coding') && <SiteFooter />}
+      {!pathname.startsWith('/coding') &&
+        !pathname.startsWith('/admin') &&
+        !pathname.startsWith('/studio') && <SiteFooter />}
     </>
   );
 }

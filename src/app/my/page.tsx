@@ -9,10 +9,11 @@ import type {
   Progress,
   User,
 } from '@/lib/types';
-import { formatDate, formatDuration } from '@/lib/format';
+import { formatDate, formatDateTime, formatDuration } from '@/lib/format';
 import Empty from '@/components/Empty';
 import ProgressBar from '@/components/ProgressBar';
 import ActivityCalendar from '@/components/ActivityCalendar';
+import StreakBadge from '@/components/StreakBadge';
 
 async function load() {
   const [{ user }] = await Promise.all([
@@ -94,7 +95,7 @@ export default async function Dashboard() {
       </main>
     );
   }
-  const { user, enrollments, curriculum, progress, announcements, submissions } = data;
+  const { user, enrollments, curriculum, progress, announcements, live, submissions } = data;
   const active = enrollments.filter((e) => e.state === 'active');
 
   type QueueItem = { id: string; title: string; course: string; module: string; durationSeconds?: number | null; type: string };
@@ -117,14 +118,15 @@ export default async function Dashboard() {
   const pct = totalLessons > 0 ? Math.round((doneLessons / totalLessons) * 100) : 0;
 
   const sessionMinutes = sessionPlan.reduce((a, l) => a + Math.round(((l.durationSeconds ?? 900) as number) / 60), 0);
-  const firstName = user.fullName.split(' ')[0] || user.fullName;
+  const safeFullName = (user.fullName || 'Student').trim() || 'Student';
+  const firstName = safeFullName.split(' ')[0] || safeFullName;
   const greeting = greetingFor(new Date().getHours());
   const todayLabel = new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
 
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 py-10">
       {/* Calm header — one greeting, one context line */}
-      <div className="flex items-start justify-between gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-2xl">
           <p className="text-[13px] font-medium uppercase tracking-[0.1em] text-stone-500 dark:text-stone-400">{todayLabel}</p>
           <h1 className="mt-1 text-[30px] sm:text-[34px] font-semibold tracking-[-0.02em] leading-tight text-stone-900 dark:text-stone-50">
@@ -143,6 +145,7 @@ export default async function Dashboard() {
             </p>
           )}
         </div>
+        <StreakBadge />
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px] items-start">
@@ -152,7 +155,8 @@ export default async function Dashboard() {
         <div className="mt-8">
           <Empty
             title="Access pending"
-            hint="You have no active enrollment yet. Contact an admin to get enrolled in a batch — then this page becomes your daily session."
+            hint="You have no active enrollment yet. Browse our open batches or contact an admin to get enrolled — then this page becomes your daily session."
+            cta={{ label: 'Browse catalog', href: '/courses' }}
           />
         </div>
       ) : (
@@ -266,6 +270,33 @@ export default async function Dashboard() {
         </>
       )}
 
+      {(live ?? []).length > 0 && (
+        <section className="card-calm mt-6 rounded-2xl p-6" aria-label="Upcoming live classes">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-[16px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">Upcoming live classes</h2>
+            <Link href="/my/live" className="text-[13px] font-medium text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white">All live classes →</Link>
+          </div>
+          <ul className="mt-4 divide-y divide-stone-100 dark:divide-stone-800">
+            {(live ?? []).slice(0, 3).map((c) => (
+              <li key={c.id} className="py-3 flex items-center justify-between gap-3 first:pt-0 last:pb-0">
+                <div className="min-w-0">
+                  <p className="text-[14px] font-medium text-stone-900 dark:text-stone-100 truncate">{c.title}</p>
+                  <p className="text-[13px] text-stone-500 dark:text-stone-400 truncate">
+                    {c.batchName ?? c.courseTitle} · {formatDateTime(c.scheduledAt)}
+                  </p>
+                </div>
+                <Link
+                  href="/my/live"
+                  className="shrink-0 text-[13px] font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white border border-stone-200 dark:border-stone-800 rounded-xl px-3 py-1.5"
+                >
+                  Open
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {(submissions ?? []).length > 0 && (
         <section className="card-calm mt-6 rounded-2xl p-6" aria-label="Recent submissions">
           <h2 className="text-[16px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">Recent submissions</h2>
@@ -290,7 +321,7 @@ export default async function Dashboard() {
       )}
       </div>
 
-      <aside className="space-y-5 lg:sticky lg:top-20">
+      <aside className="space-y-5 lg:sticky lg:top-20 lg:self-start">
         <ActivityCalendar />
       </aside>
       </div>

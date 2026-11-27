@@ -161,7 +161,29 @@ export default function LessonPage() {
       const { progress } = await api.completeLesson(id);
       recordActivity({ lessons: 1 });
       setLesson((l) => (l ? { ...l, completedAt: progress.completedAt } : l));
-      setMsg(nextLesson ? 'Marked complete — ready for the next one below.' : 'Marked complete.');
+      let unlockedNext = nextLesson;
+      try {
+        const { curriculum } = await api.curriculum();
+        const flat: { id: string; title: string; locked: boolean; completedAt?: string | null }[] = [];
+        for (const entry of curriculum) {
+          const mods = [...entry.modules].sort((a, b) => a.sequence - b.sequence);
+          for (const m of mods) {
+            const ls = [...m.lessons].sort((a, b) => a.sequence - b.sequence);
+            for (const l of ls) flat.push(l);
+          }
+        }
+        const idx = flat.findIndex((l) => l.id === id);
+        const candidate =
+          (idx >= 0 ? flat.slice(idx + 1).find((l) => !l.locked) : flat.find((l) => !l.locked && !l.completedAt)) ??
+          null;
+        if (candidate && candidate.id !== id) {
+          unlockedNext = { id: candidate.id, title: candidate.title };
+          setNextLesson(unlockedNext);
+        }
+      } catch {
+        // ignore curriculum refresh failure
+      }
+      setMsg(unlockedNext ? 'Marked complete — ready for the next one below.' : 'Marked complete.');
     } catch (e: unknown) {
       setMsg(e instanceof Error ? e.message : 'Complete failed');
     } finally {

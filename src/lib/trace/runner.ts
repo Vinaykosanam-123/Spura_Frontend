@@ -61,7 +61,10 @@ async function getPyodide(onProgress?: (msg: string) => void): Promise<PyodideIn
 
     window._pyodideInstance = pyodide;
     return pyodide;
-  })();
+  })().catch((err) => {
+    window._pyodideLoading = undefined;
+    throw err;
+  });
 
   return window._pyodideLoading;
 }

@@ -96,7 +96,7 @@ html {
   scroll-behavior: smooth;
   background-color: var(--bg-main);
   color: var(--text-primary);
-  overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100vw;
 }
 
@@ -107,7 +107,7 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
   line-height: 1.6;
-  overflow-x: hidden;
+  overflow-x: clip;
   max-width: 100vw;
 }
 
@@ -126,7 +126,7 @@ body {
 /* Custom Scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+  scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
 }
 ::-webkit-scrollbar {
   width: 6px;
@@ -136,8 +136,35 @@ body {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.18);
   border-radius: 3px;
+}
+html:not(.dark) * {
+  scrollbar-color: rgba(0, 0, 0, 0.22) transparent;
+}
+html:not(.dark) ::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.22);
+}
+
+@keyframes calm-pop {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.study-prose {
+  line-height: 1.7;
 }
 
 /* Typography Gradient Utilities - Monochrome Black in Light Mode, Gold in Dark Mode */
@@ -270,34 +297,6 @@ html:not(.dark) .border-white\/15 {
   border-color: rgba(0, 0, 0, 0.14) !important;
 }
 
-/* Force all flashy/colored CTA buttons & gradients to crisp solid black + white ink in light mode */
-html:not(.dark) .bg-amber-400,
-html:not(.dark) .bg-amber-500,
-html:not(.dark) .bg-emerald-500,
-html:not(.dark) .bg-emerald-600,
-html:not(.dark) .bg-indigo-500,
-html:not(.dark) .bg-rose-500,
-html:not(.dark) .from-amber-400 {
-  background: #09090B !important;
-  background-color: #09090B !important;
-  background-image: none !important;
-  border-color: #09090B !important;
-  color: #FFFFFF !important;
-}
-html:not(.dark) .hover\:bg-amber-400:hover,
-html:not(.dark) .hover\:bg-amber-500:hover,
-html:not(.dark) .hover\:bg-emerald-400:hover {
-  background: #000000 !important;
-  background-color: #000000 !important;
-  color: #FFFFFF !important;
-}
-html:not(.dark) .bg-amber-400 *,
-html:not(.dark) .bg-amber-500 *,
-html:not(.dark) .bg-emerald-500 *,
-html:not(.dark) .from-amber-400 * {
-  color: #FFFFFF !important;
-}
-
 /* Force all tinted badge/pill backgrounds to clean monochrome off-white with crisp black border */
 html:not(.dark) .bg-amber-500\/10,
 html:not(.dark) .bg-amber-500\/12,
@@ -307,6 +306,7 @@ html:not(.dark) .bg-amber-500\/25,
 html:not(.dark) .bg-emerald-500\/10,
 html:not(.dark) .bg-emerald-500\/15,
 html:not(.dark) .bg-emerald-500\/20,
+html:not(.dark) .bg-orange-500\/15,
 html:not(.dark) .bg-teal-500\/15,
 html:not(.dark) .bg-cyan-500\/15,
 html:not(.dark) .bg-indigo-500\/15,
@@ -331,6 +331,8 @@ html:not(.dark) .border-amber-500\/40,
 html:not(.dark) .border-emerald-400,
 html:not(.dark) .border-emerald-500,
 html:not(.dark) .border-emerald-500\/30,
+html:not(.dark) .border-orange-400,
+html:not(.dark) .border-orange-500\/30,
 html:not(.dark) .border-teal-400,
 html:not(.dark) .border-teal-500\/30,
 html:not(.dark) .border-rose-500\/30,
@@ -357,10 +359,12 @@ html:not(.dark) .text-amber-500,
 html:not(.dark) .text-amber-600,
 html:not(.dark) .text-amber-700,
 html:not(.dark) .text-amber-800,
+html:not(.dark) .text-amber-900,
 html:not(.dark) .hover\:text-amber-300:hover,
 html:not(.dark) .hover\:text-amber-400:hover,
 html:not(.dark) .hover\:text-amber-500:hover,
 html:not(.dark) .text-orange-200,
+html:not(.dark) .text-orange-300,
 html:not(.dark) .text-orange-400,
 html:not(.dark) .text-orange-600,
 html:not(.dark) .text-emerald-200,
@@ -382,7 +386,10 @@ html:not(.dark) .text-indigo-400,
 html:not(.dark) .text-violet-400,
 html:not(.dark) .text-rose-300,
 html:not(.dark) .text-rose-400,
-html:not(.dark) .text-rose-600 {
+html:not(.dark) .text-rose-600,
+html:not(.dark) .text-red-500,
+html:not(.dark) .text-red-600,
+html:not(.dark) .text-red-700 {
   color: #09090B !important;
 }
 html:not(.dark) .text-slate-300,
@@ -394,16 +401,52 @@ html:not(.dark) .text-stone-500 {
   color: #52525B !important;
 }
 
+/* Force all flashy/colored CTA buttons & gradients to crisp solid black + white ink in light mode (placed after text rules so white text always wins) */
+html:not(.dark) .bg-amber-400,
+html:not(.dark) .bg-amber-500,
+html:not(.dark) .bg-emerald-500,
+html:not(.dark) .bg-emerald-500\/90,
+html:not(.dark) .bg-emerald-600,
+html:not(.dark) .bg-emerald-700,
+html:not(.dark) .bg-indigo-500,
+html:not(.dark) .bg-rose-500,
+html:not(.dark) .from-amber-400,
+html:not(.dark) .from-amber-500 {
+  background: #09090B !important;
+  background-color: #09090B !important;
+  background-image: none !important;
+  border-color: #09090B !important;
+  color: #FFFFFF !important;
+}
+html:not(.dark) .bg-orange-400 {
+  background-color: #3F3F46 !important;
+  color: #FFFFFF !important;
+}
+html:not(.dark) .hover\:bg-amber-400:hover,
+html:not(.dark) .hover\:bg-amber-500:hover,
+html:not(.dark) .hover\:bg-emerald-400:hover {
+  background: #000000 !important;
+  background-color: #000000 !important;
+  color: #FFFFFF !important;
+}
+html:not(.dark) .bg-amber-400 *,
+html:not(.dark) .bg-amber-500 *,
+html:not(.dark) .bg-emerald-500 *,
+html:not(.dark) .bg-emerald-500\/90 *,
+html:not(.dark) .bg-emerald-600 *,
+html:not(.dark) .bg-emerald-700 *,
+html:not(.dark) .from-amber-400 *,
+html:not(.dark) .from-amber-500 *,
+html:not(.dark) .hover\:bg-amber-400:hover *,
+html:not(.dark) .hover\:bg-amber-500:hover * {
+  color: #FFFFFF !important;
+}
+
 html:not(.dark) .shadow-black\/40,
 html:not(.dark) .shadow-amber-500\/10,
 html:not(.dark) .shadow-amber-500\/20,
 html:not(.dark) .shadow-amber-500\/25 {
   --tw-shadow-color: rgba(0, 0, 0, 0.08) !important;
-}
-
-html:not(.dark) .text-red-500,
-html:not(.dark) .text-red-700 {
-  color: #09090B !important;
 }
 
 /* Monochrome SVG Diagram Fills & Strokes in Light Mode */
@@ -461,6 +504,16 @@ html:not(.dark) .bg-slate-600 {
   grid-template-columns: 340px minmax(0, 1fr);
   gap: 2rem;
   align-items: flex-start;
+}
+
+@media (min-width: 961px) {
+  .responsive-curriculum-grid > :first-child,
+  .responsive-courses-grid > :first-child {
+    position: sticky;
+    top: 5rem;
+    max-height: calc(100vh - 6rem);
+    overflow-y: auto;
+  }
 }
 
 .responsive-coding-shell {

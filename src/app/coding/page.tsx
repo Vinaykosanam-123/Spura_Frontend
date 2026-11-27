@@ -110,21 +110,34 @@ const Editor = dynamic(() => import("@monaco-editor/react"), {
 
 function CodingWorkspace({
   initialSlug,
+  initialTitle,
+  initialLang,
   initialTab,
 }: {
   initialSlug: string | null;
+  initialTitle: string | null;
+  initialLang: string | null;
   initialTab: string | null;
 }) {
+  const validInitialLang: EditorLanguage =
+    initialLang === "javascript" || initialLang === "cpp" || initialLang === "java" || initialLang === "python"
+      ? initialLang
+      : "python";
   const [problemsList, setProblemsList] = useState<Problem[]>(CURATED_PROBLEMS);
   const [selectedProblem, setSelectedProblem] = useState<Problem>(() => {
     if (initialSlug) {
       const found = CURATED_PROBLEMS.find((p) => p.slug === initialSlug || p.id === initialSlug);
       if (found) return found;
     }
+    if (initialTitle) {
+      const lower = initialTitle.trim().toLowerCase();
+      const found = CURATED_PROBLEMS.find((p) => p.title.toLowerCase() === lower);
+      if (found) return found;
+    }
     return CURATED_PROBLEMS[0];
   });
-  const [language, setLanguage] = useState<EditorLanguage>("python");
-  const [code, setCode] = useState<string>(() => selectedProblem.templates.python);
+  const [language, setLanguage] = useState<EditorLanguage>(validInitialLang);
+  const [code, setCode] = useState<string>(() => selectedProblem.templates[validInitialLang]);
   const [stdin, setStdin] = useState<string>(() => selectedProblem.defaultStdin);
   const [showProblemList, setShowProblemList] = useState(false);
   const [problemSearch, setProblemSearch] = useState("");
@@ -193,6 +206,15 @@ function CodingWorkspace({
   const editorRef = useRef<MonacoEditorHandle | null>(null);
   const decorationsRef = useRef<string[]>([]);
 
+  useEffect(() => {
+    if (!showProblemList) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setShowProblemList(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [showProblemList]);
+
   // Hydrate full problem statement/samples from PostgreSQL if not yet loaded
   const hydrateProblemFromDb = async (prob: Problem) => {
     if (prob.description && prob.description !== "Loading problem statement from SPURA database...") {
@@ -226,13 +248,10 @@ function CodingWorkspace({
         defaultStdin: samples[0]?.stdin ?? prob.defaultStdin,
       };
       setProblemsList((prev) => prev.map((item) => (item.slug === hydrated.slug || item.id === hydrated.id ? hydrated : item)));
-      setSelectedProblem((curr) => {
-        if (curr.slug === hydrated.slug || curr.id === hydrated.id) {
-          setStdin((prevStdin) => (prevStdin ? prevStdin : hydrated.defaultStdin));
-          return hydrated;
-        }
-        return curr;
-      });
+      setSelectedProblem((curr) => (curr.slug === hydrated.slug || curr.id === hydrated.id ? hydrated : curr));
+      if (hydrated.defaultStdin) {
+        setStdin((prevStdin) => (prevStdin ? prevStdin : hydrated.defaultStdin));
+      }
     } catch {
       // Keep local fallback
     }
@@ -305,11 +324,16 @@ function CodingWorkspace({
             }
 
             setProblemsList(merged);
-            if (initialSlug) {
-              const target = merged.find((p) => p.slug === initialSlug || p.id === initialSlug || p.dbId === initialSlug);
+            if (initialSlug || initialTitle) {
+              const lowerTitle = initialTitle?.trim().toLowerCase();
+              const target = merged.find(
+                (p) =>
+                  (initialSlug && (p.slug === initialSlug || p.id === initialSlug || p.dbId === initialSlug)) ||
+                  (lowerTitle && p.title.toLowerCase() === lowerTitle)
+              );
               if (target) {
                 setSelectedProblem(target);
-                setCode(target.templates.python);
+                setCode(target.templates[validInitialLang]);
                 setStdin(target.defaultStdin);
                 void hydrateProblemFromDb(target);
               }
@@ -326,7 +350,7 @@ function CodingWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [initialSlug]);
+  }, [initialSlug, initialTitle, validInitialLang]);
 
   // When problem changes
   const handleProblemChange = (prob: Problem) => {
@@ -426,6 +450,40 @@ function CodingWorkspace({
     ]);
   };
 
+  const findFirstActiveDiagramStep = (steps: TraceStep[], preferredType: DiagramType): number => {
+    if (!steps || steps.length === 0) return 0;
+    for (let i = 0; i < steps.length; i++) {
+      const s = steps[i];
+      if (!s || !s.heap) continue;
+      if (preferredType === "linked_list" && extractLinkedLists(s, s.heap).length > 0) return i;
+      if (preferredType === "binary_tree" && extractBinaryTrees(s, s.heap).length > 0) return i;
+      if (preferredType === "stack" && extractStacks(s, s.heap).length > 0) return i;
+      if (preferredType === "array_pointers" && extractArraysWithPointers(s, s.heap).length > 0) return i;
+      if (
+        preferredType === "graph" &&
+        (extractArraysWithPointers(s, s.heap).length > 0 ||
+          extractStacks(s, s.heap).length > 0 ||
+          extractLinkedLists(s, s.heap).length > 0 ||
+          extractBinaryTrees(s, s.heap).length > 0)
+      ) {
+        return i;
+      }
+    }
+    for (let i = 0; i < steps.length; i++) {
+      const s = steps[i];
+      if (!s || !s.heap) continue;
+      if (
+        extractLinkedLists(s, s.heap).length > 0 ||
+        extractBinaryTrees(s, s.heap).length > 0 ||
+        extractStacks(s, s.heap).length > 0 ||
+        extractArraysWithPointers(s, s.heap).length > 0
+      ) {
+        return i;
+      }
+    }
+    return 0;
+  };
+
   const runTraceForLanguage = async (lang: "python" | "javascript", source: string) => {
     setDiagramNotice("");
     setIsTracing(true);
@@ -438,7 +496,8 @@ function CodingWorkspace({
       const elapsed = Math.round(performance.now() - startTime);
       setExecutionTimeMs(elapsed);
       setTraceResult(res);
-      setCurrentStepIndex(0);
+      const initialStep = findFirstActiveDiagramStep(res.steps || [], selectedProblem.diagramType);
+      setCurrentStepIndex(initialStep);
       setOutputStdout(res.stdout);
       const verdict = res.error ? "Runtime Error" : "Accepted";
       setOutputStderr(res.error ? res.error.message : "");
@@ -494,6 +553,15 @@ function CodingWorkspace({
   };
 
   // Submit solution to PostgreSQL Judge (runs sample + hidden test cases via worker)
+  const submitSeqRef = useRef(0);
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const handleSubmitToDatabase = async () => {
     const dbQuestionId = selectedProblem.dbId;
     if (!dbQuestionId) {
@@ -501,6 +569,7 @@ function CodingWorkspace({
       return;
     }
 
+    const seq = ++submitSeqRef.current;
     setIsSubmitting(true);
     setShowConsole(true);
     setConsoleTab("result");
@@ -509,12 +578,21 @@ function CodingWorkspace({
     setRunVerdict("Queued");
 
     try {
+      const idempotencyKey =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `sub-${dbQuestionId}-${Date.now()}`;
       const res = await fetch(`/api/v1/me/questions/${encodeURIComponent(dbQuestionId)}/submit`, {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "idempotency-key": idempotencyKey,
+        },
         body: JSON.stringify({ language, sourceCode: code }),
       });
+
+      if (!isMountedRef.current || seq !== submitSeqRef.current) return;
 
       if (!res.ok) {
         if (res.status === 401 || res.status === 403) {
@@ -534,6 +612,7 @@ function CodingWorkspace({
       let finalSub: DbSubmissionItem & { testsPassed?: number; testsTotal?: number } = subInit.submission;
       for (let attempt = 0; attempt < 30; attempt++) {
         await new Promise((r) => setTimeout(r, 500));
+        if (!isMountedRef.current || seq !== submitSeqRef.current) return;
         const pollRes = await fetch(`/api/v1/me/submissions/${encodeURIComponent(subId)}`, {
           credentials: "include",
         });
@@ -541,11 +620,17 @@ function CodingWorkspace({
         const pollData = await pollRes.json();
         if (pollData?.submission) {
           finalSub = pollData.submission;
-          if (finalSub.status === "completed" || finalSub.status === "failed") {
+          if (
+            finalSub.status === "completed" ||
+            finalSub.status === "failed" ||
+            finalSub.status === "infra_failed"
+          ) {
             break;
           }
         }
       }
+
+      if (!isMountedRef.current || seq !== submitSeqRef.current) return;
 
       const verdictRaw = finalSub.verdict || finalSub.status || "completed";
       const verdictPretty = verdictRaw
@@ -568,19 +653,22 @@ function CodingWorkspace({
       }
 
       const listRes = await fetch("/api/v1/me/submissions", { credentials: "include" });
-      if (listRes.ok) {
+      if (isMountedRef.current && seq === submitSeqRef.current && listRes.ok) {
         const listData = await listRes.json();
         if (Array.isArray(listData.submissions)) {
           setDbSubmissions(listData.submissions);
         }
       }
     } catch (err: unknown) {
+      if (!isMountedRef.current || seq !== submitSeqRef.current) return;
       const msg = err instanceof Error ? err.message : String(err);
       setOutputStdout("");
       setOutputStderr(msg);
       setRunVerdict("Error");
     } finally {
-      setIsSubmitting(false);
+      if (isMountedRef.current && seq === submitSeqRef.current) {
+        setIsSubmitting(false);
+      }
     }
   };
 
@@ -756,7 +844,7 @@ function CodingWorkspace({
                       position: "fixed",
                       inset: 0,
                       backgroundColor: "rgba(0, 0, 0, 0.55)",
-                      zIndex: 40,
+                      zIndex: 75,
                     }}
                   />
                   <div
@@ -764,15 +852,15 @@ function CodingWorkspace({
                     aria-label="Problem Browser"
                     style={{
                       position: "fixed",
-                      top: "52px",
+                      top: "72px",
                       left: "16px",
                       width: "min(560px, calc(100vw - 32px))",
-                      maxHeight: "calc(100vh - 80px)",
+                      maxHeight: "calc(100vh - 96px)",
                       backgroundColor: "var(--bg-surface)",
                       border: "1px solid var(--border-strong)",
                       borderRadius: "10px",
                       boxShadow: "var(--shadow-elevated)",
-                      zIndex: 50,
+                      zIndex: 80,
                       display: "flex",
                       flexDirection: "column",
                       overflow: "hidden",
@@ -1145,30 +1233,87 @@ function CodingWorkspace({
                     )}
                   </div>
                 ) : (
-                  <div>
-                    {selectedProblem.diagramType === "linked_list" && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+                    {/* Primary structure for selectedProblem.diagramType first */}
+                    {selectedProblem.diagramType === "linked_list" && linkedLists.length > 0 && (
                       <LinkedListDiagram lists={linkedLists} />
                     )}
-                    {selectedProblem.diagramType === "array_pointers" && (
-                      <ArrayPointersDiagram arrays={arrays} />
-                    )}
-                    {selectedProblem.diagramType === "binary_tree" && (
+                    {selectedProblem.diagramType === "binary_tree" && trees.length > 0 && (
                       <BinaryTreeDiagram trees={trees} />
                     )}
-                    {selectedProblem.diagramType === "stack" && (
+                    {selectedProblem.diagramType === "stack" && stacks.length > 0 && (
                       <StackQueueDiagram stacks={stacks} />
                     )}
-                    {selectedProblem.diagramType === "graph" && (
-                      <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
-                        {arrays.length > 0 && <ArrayPointersDiagram arrays={arrays} />}
-                        {stacks.length > 0 && <StackQueueDiagram stacks={stacks} />}
-                        {linkedLists.length > 0 && <LinkedListDiagram lists={linkedLists} />}
-                        {trees.length > 0 && <BinaryTreeDiagram trees={trees} />}
-                        {arrays.length === 0 && stacks.length === 0 && linkedLists.length === 0 && trees.length === 0 && (
-                          <ArrayPointersDiagram arrays={arrays} />
-                        )}
-                      </div>
+                    {selectedProblem.diagramType === "array_pointers" && arrays.length > 0 && (
+                      <ArrayPointersDiagram arrays={arrays} />
                     )}
+
+                    {/* Companion or fallback structures in memory */}
+                    {selectedProblem.diagramType !== "binary_tree" && trees.length > 0 && (
+                      <BinaryTreeDiagram trees={trees} />
+                    )}
+                    {selectedProblem.diagramType !== "linked_list" && linkedLists.length > 0 && (
+                      <LinkedListDiagram lists={linkedLists} />
+                    )}
+                    {selectedProblem.diagramType !== "stack" && stacks.length > 0 && (
+                      <StackQueueDiagram stacks={stacks} />
+                    )}
+                    {selectedProblem.diagramType !== "array_pointers" && arrays.length > 0 && (
+                      <ArrayPointersDiagram arrays={arrays} />
+                    )}
+
+                    {/* Helpful status when rewound to definition lines before allocation */}
+                    {linkedLists.length === 0 &&
+                      trees.length === 0 &&
+                      stacks.length === 0 &&
+                      arrays.length === 0 && (
+                        <div
+                          style={{
+                            padding: "2rem 1.5rem",
+                            textAlign: "center",
+                            backgroundColor: "var(--bg-surface)",
+                            borderRadius: "var(--radius-md)",
+                            border: "1px dashed var(--border-subtle)",
+                            color: "var(--text-secondary)",
+                            fontSize: "0.85rem",
+                          }}
+                        >
+                          <div style={{ fontWeight: 600, color: "var(--text-primary)", marginBottom: "0.4rem" }}>
+                            Step {currentStepIndex + 1} of {totalSteps}
+                            {currentStep ? ` (Line ${currentStep.line})` : ""} — Initializing Scope
+                          </div>
+                          <div style={{ color: "var(--text-muted)", marginBottom: "0.85rem", lineHeight: 1.5 }}>
+                            Execution is currently on function or class definitions before data structures are allocated in memory.
+                          </div>
+                          {(() => {
+                            const activeIdx = findFirstActiveDiagramStep(
+                              traceResult?.steps || [],
+                              selectedProblem.diagramType
+                            );
+                            if (activeIdx > 0 && activeIdx !== currentStepIndex) {
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => setCurrentStepIndex(activeIdx)}
+                                  style={{
+                                    padding: "6px 14px",
+                                    borderRadius: "6px",
+                                    backgroundColor: "var(--brand-primary)",
+                                    color: "var(--brand-on-primary)",
+                                    fontSize: "0.78rem",
+                                    fontWeight: 700,
+                                    border: "none",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  Jump to First Active Data Step (Step {activeIdx + 1}) ▶
+                                </button>
+                              );
+                            }
+                            return null;
+                          })()}
+                        </div>
+                      )}
                   </div>
                 )}
               </div>
@@ -1193,7 +1338,8 @@ function CodingWorkspace({
                       title="First Step"
                       style={{
                         padding: "3px 6px",
-                        backgroundColor: "rgba(255, 255, 255, 0.06)",
+                        backgroundColor: "var(--bg-surface-elevated)",
+                        border: "1px solid var(--border-subtle)",
                         color: currentStepIndex === 0 ? "var(--text-muted)" : "var(--text-primary)",
                         borderRadius: "4px",
                         fontSize: "0.75rem",
@@ -1208,7 +1354,8 @@ function CodingWorkspace({
                       title="Previous Step"
                       style={{
                         padding: "3px 8px",
-                        backgroundColor: "rgba(255, 255, 255, 0.06)",
+                        backgroundColor: "var(--bg-surface-elevated)",
+                        border: "1px solid var(--border-subtle)",
                         color: currentStepIndex === 0 ? "var(--text-muted)" : "var(--text-primary)",
                         borderRadius: "4px",
                         fontSize: "0.75rem",
@@ -1236,7 +1383,8 @@ function CodingWorkspace({
                       title="Next Step"
                       style={{
                         padding: "3px 8px",
-                        backgroundColor: "rgba(255, 255, 255, 0.06)",
+                        backgroundColor: "var(--bg-surface-elevated)",
+                        border: "1px solid var(--border-subtle)",
                         color: currentStepIndex >= totalSteps - 1 ? "var(--text-muted)" : "var(--text-primary)",
                         borderRadius: "4px",
                         fontSize: "0.75rem",
@@ -1251,7 +1399,8 @@ function CodingWorkspace({
                       title="Last Step"
                       style={{
                         padding: "3px 6px",
-                        backgroundColor: "rgba(255, 255, 255, 0.06)",
+                        backgroundColor: "var(--bg-surface-elevated)",
+                        border: "1px solid var(--border-subtle)",
                         color: currentStepIndex >= totalSteps - 1 ? "var(--text-muted)" : "var(--text-primary)",
                         borderRadius: "4px",
                         fontSize: "0.75rem",
@@ -1698,8 +1847,18 @@ function CodingWorkspace({
 function CodingPageContent() {
   const searchParams = useSearchParams();
   const initialSlug = searchParams.get("problem");
+  const initialTitle = searchParams.get("title");
+  const initialLang = searchParams.get("lang");
   const initialTab = searchParams.get("tab");
-  return <CodingWorkspace key={`${initialSlug ?? ""}:${initialTab ?? ""}`} initialSlug={initialSlug} initialTab={initialTab} />;
+  return (
+    <CodingWorkspace
+      key={`${initialSlug ?? ""}:${initialTitle ?? ""}:${initialLang ?? ""}:${initialTab ?? ""}`}
+      initialSlug={initialSlug}
+      initialTitle={initialTitle}
+      initialLang={initialLang}
+      initialTab={initialTab}
+    />
+  );
 }
 
 export default function CodingPage() {
@@ -1711,7 +1870,7 @@ export default function CodingPage() {
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            height: "calc(100vh - 56px)",
+            height: "calc(100vh - 64px)",
             backgroundColor: "var(--bg-main)",
             color: "var(--text-muted)",
             fontSize: "0.9rem",

@@ -4,6 +4,7 @@ import { Suspense, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { api } from '@/lib/api';
+import SpuraLogo from '@/components/SpuraLogo';
 
 function ResetPasswordContent() {
   const searchParams = useSearchParams();
@@ -38,6 +39,9 @@ function ResetPasswordContent() {
 
   return (
     <div className="w-full max-w-md rounded-2xl border border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] p-6 sm:p-8">
+      <Link href="/" className="inline-block mb-4" aria-label="SPURA home">
+        <SpuraLogo size="md" />
+      </Link>
       <h1 className="text-2xl font-bold text-stone-900 dark:text-stone-100">Reset your password</h1>
       <p className="mt-1 text-sm text-stone-500 dark:text-slate-400">
         Choose a new strong password (8+ chars, uppercase, lowercase, and digit).

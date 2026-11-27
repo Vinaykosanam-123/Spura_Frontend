@@ -6,8 +6,12 @@ type Theme = "light" | "dark";
 
 function getInitialTheme(): Theme {
   if (typeof window === "undefined") return "dark";
-  const stored = window.localStorage.getItem("theme");
-  if (stored === "light" || stored === "dark") return stored;
+  try {
+    const stored = window.localStorage.getItem("theme");
+    if (stored === "light" || stored === "dark") return stored;
+  } catch {
+    // Ignore storage access errors in strict privacy mode
+  }
   return "dark";
 }
 
@@ -27,22 +31,42 @@ export default function ThemeToggle() {
     const root = document.documentElement;
     root.classList.toggle("dark", theme === "dark");
     root.style.colorScheme = theme;
-    window.localStorage.setItem("theme", theme);
+    try {
+      window.localStorage.setItem("theme", theme);
+    } catch {
+      // Ignore storage write errors in strict privacy mode
+    }
   }, [theme, mounted]);
 
-  // Keep tabs in sync
+  // Keep tabs and multiple mounted ThemeToggle instances in sync
   useEffect(() => {
     const onStorage = (e: StorageEvent) => {
       if (e.key === "theme" && (e.newValue === "light" || e.newValue === "dark")) {
         setTheme(e.newValue);
       }
     };
+    const onCustomTheme = (e: Event) => {
+      const next = (e as CustomEvent<Theme>).detail;
+      if (next === "light" || next === "dark") {
+        setTheme(next);
+      }
+    };
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    window.addEventListener("spura:theme", onCustomTheme);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("spura:theme", onCustomTheme);
+    };
   }, []);
 
   const toggle = useCallback(() => {
-    setTheme((t) => (t === "dark" ? "light" : "dark"));
+    setTheme((t) => {
+      const next: Theme = t === "dark" ? "light" : "dark";
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent<Theme>("spura:theme", { detail: next }));
+      }
+      return next;
+    });
   }, []);
 
   if (!mounted) {

@@ -27,7 +27,7 @@ export default function VisualizerBoard({ stage, controls, note, code, codeLine,
         {controls}
       </div>
 
-      <div className="space-y-4">
+      <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
         <section className="rounded-2xl border border-white/10 bg-[#0F1319] p-5" aria-live="polite">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-amber-600 dark:text-amber-400">
             Step Inspector

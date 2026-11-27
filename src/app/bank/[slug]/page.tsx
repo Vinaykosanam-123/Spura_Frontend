@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { isUnauthorized, serverGet } from '@/lib/server';
+import { isForbidden, isUnauthorized, serverGet } from '@/lib/server';
 import Empty from '@/components/Empty';
 
 type PracticeQ = {
@@ -81,7 +81,7 @@ export default async function CompanyBankPage({
     guide = oaRes.guide ?? null;
   } catch (e) {
     if (isUnauthorized(e)) redirect('/login');
-    if ((e as { status?: number })?.status === 403) {
+    if (isForbidden(e)) {
       return (
         <main className="max-w-xl mx-auto px-4 sm:px-6 py-24 text-center">
           <h1 className="text-[24px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">Active enrollment required</h1>

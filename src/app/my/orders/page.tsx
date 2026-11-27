@@ -1,12 +1,22 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, type ApiError } from '@/lib/api';
 import type { CheckoutSession, Invoice, PaymentOrder, Refund } from '@/lib/types';
 import { formatDateTime, formatPrice } from '@/lib/format';
 import Empty from '@/components/Empty';
+
+function isSafeHttpUrl(url: string | null | undefined): url is string {
+  if (!url) return false;
+  try {
+    const parsed = new URL(url, typeof window !== 'undefined' ? window.location.origin : 'http://localhost');
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
 
 export default function OrdersAndBillingPage() {
   const router = useRouter();
@@ -19,6 +29,8 @@ export default function OrdersAndBillingPage() {
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [error, setError] = useState('');
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const checkoutReqSeq = useRef(0);
+  const invoiceReqSeq = useRef(0);
 
   const loadAll = () =>
     Promise.all([
@@ -43,6 +55,35 @@ export default function OrdersAndBillingPage() {
         setOrders(ordRes.orders ?? []);
         setInvoices(invRes.invoices ?? []);
         setRefunds(refRes.refunds ?? []);
+        if (typeof window !== 'undefined') {
+          const params = new URLSearchParams(window.location.search);
+          const sandboxOrder = params.get('sandboxOrder');
+          if (sandboxOrder) {
+            params.delete('sandboxOrder');
+            const nextQuery = params.toString();
+            window.history.replaceState(
+              {},
+              '',
+              `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`
+            );
+            const seq = ++checkoutReqSeq.current;
+            api
+              .checkoutOrder(sandboxOrder)
+              .then((session) => {
+                if (active && seq === checkoutReqSeq.current) {
+                  setActiveOrderId(sandboxOrder);
+                  setCheckoutInfo(session);
+                }
+              })
+              .catch((err: unknown) => {
+                if (active && seq === checkoutReqSeq.current) {
+                  setError(
+                    err instanceof Error ? err.message : 'Could not initiate sandbox checkout.'
+                  );
+                }
+              });
+          }
+        }
       })
       .catch((e: unknown) => {
         if (!active) return;
@@ -62,12 +103,17 @@ export default function OrdersAndBillingPage() {
 
   const handleCheckout = async (orderId: string) => {
     setError('');
-    setActiveOrderId(orderId);
+    const seq = ++checkoutReqSeq.current;
     try {
       const session = await api.checkoutOrder(orderId);
-      setCheckoutInfo(session);
+      if (seq === checkoutReqSeq.current) {
+        setActiveOrderId(orderId);
+        setCheckoutInfo(session);
+      }
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Could not initiate checkout session.');
+      if (seq === checkoutReqSeq.current) {
+        setError(e instanceof Error ? e.message : 'Could not initiate checkout session.');
+      }
     }
   };
 
@@ -78,7 +124,9 @@ export default function OrdersAndBillingPage() {
       await api.sandboxCompleteOrder(orderId);
       setCheckoutInfo(null);
       setActiveOrderId(null);
-      await loadAll();
+      await loadAll().catch(() => {
+        // Payment succeeded even if subsequent list refresh fails
+      });
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : 'Could not complete sandbox payment.');
     } finally {
@@ -88,11 +136,16 @@ export default function OrdersAndBillingPage() {
 
   const viewInvoice = async (invoiceId: string) => {
     setError('');
+    const seq = ++invoiceReqSeq.current;
     try {
       const { invoice } = await api.myInvoiceDetail(invoiceId);
-      setSelectedInvoice(invoice);
+      if (seq === invoiceReqSeq.current) {
+        setSelectedInvoice(invoice);
+      }
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Could not load invoice details.');
+      if (seq === invoiceReqSeq.current) {
+        setError(e instanceof Error ? e.message : 'Could not load invoice details.');
+      }
     }
   };
 
@@ -150,7 +203,7 @@ export default function OrdersAndBillingPage() {
                 >
                   {busyOrderId === activeOrderId ? 'Completing payment…' : 'Complete Sandbox Payment ✓'}
                 </button>
-              ) : checkoutInfo.checkoutUrl ? (
+              ) : isSafeHttpUrl(checkoutInfo.checkoutUrl) ? (
                 <a
                   href={checkoutInfo.checkoutUrl}
                   target="_blank"

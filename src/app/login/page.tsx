@@ -3,6 +3,7 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, type ApiError } from '@/lib/api';
+import SpuraLogo from '@/components/SpuraLogo';
 
 function errMsg(e: unknown): string {
   const err = e as ApiError;
@@ -107,9 +108,14 @@ export default function LoginPage() {
   return (
     <main className="flex-1 flex items-center justify-center px-4 py-12 sm:py-16">
       <div className="w-full max-w-md card-calm rounded-2xl p-6 sm:p-8 dark:border-white/10">
-        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/25 mb-3">
-          SPURA Portal
-        </span>
+        <div className="mb-4 flex items-center justify-between">
+          <Link href="/" aria-label="SPURA home">
+            <SpuraLogo size="lg" />
+          </Link>
+          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-400 border border-amber-500/25">
+            SPURA Portal
+          </span>
+        </div>
         <h1 className="text-2xl font-bold text-stone-900 dark:text-stone-100">Log in to SPURA</h1>
         <p className="mt-1 text-sm text-stone-500 dark:text-slate-400">
           No account yet?{' '}

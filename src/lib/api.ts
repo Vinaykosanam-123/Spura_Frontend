@@ -69,14 +69,30 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
     cache: 'no-store',
   });
   if (res.status === 204) return undefined as T;
-  const body = await res.json().catch(() => ({}));
+  const rawText = await res.text().catch(() => '');
+  let body: Record<string, unknown> = {};
+  let parseFailed = false;
+  if (rawText) {
+    try {
+      const parsed = JSON.parse(rawText);
+      if (parsed && typeof parsed === 'object') {
+        body = parsed as Record<string, unknown>;
+      }
+    } catch {
+      parseFailed = true;
+    }
+  }
   if (!res.ok) {
+    const fieldsObj = body.fields as Record<string, unknown> | undefined;
     throw new ApiError(
       res.status,
-      body.code ?? 'ERROR',
-      body.message ?? `Request failed (${res.status})`,
-      body.fields?.fieldErrors ?? body.fields,
+      typeof body.code === 'string' ? body.code : 'ERROR',
+      typeof body.message === 'string' ? body.message : `Request failed (${res.status})`,
+      (fieldsObj?.fieldErrors ?? body.fields) as Record<string, string[]> | undefined,
     );
+  }
+  if (parseFailed) {
+    throw new ApiError(res.status, 'INVALID_JSON', 'Invalid JSON response from server');
   }
   return body as T;
 }

@@ -132,7 +132,9 @@ export function ArrayPointersDiagram({ arrays }: ArrayPointersDiagramProps) {
                       arr.activeRange === undefined ||
                       (item.index >= arr.activeRange.start && item.index <= arr.activeRange.end);
 
-                    const isMid = cellPointers.some((p) => p.name.toLowerCase() === "mid");
+                    const isMid = cellPointers.some((p) =>
+                      ["mid", "m", "pivot"].includes(p.name.toLowerCase())
+                    );
 
                     return (
                       <div

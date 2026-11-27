@@ -654,12 +654,12 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="responsive-grid-2col" style={{ minHeight: "340px", gap: 0 }}>
+          <div className="grid grid-cols-1 lg:grid-cols-2" style={{ minHeight: "340px" }}>
             <div
+              className="border-b lg:border-b-0 lg:border-r border-[var(--border-subtle)]"
               style={{
                 backgroundColor: "var(--bg-code)",
                 padding: "1.1rem",
-                borderRight: "1px solid var(--border-subtle)",
                 fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
                 fontSize: "0.8rem",
                 lineHeight: 1.7,
@@ -1028,10 +1028,14 @@ export default function Home() {
             {CURRICULUM_MODULES.map((m) => {
               const isSelected = activeModule === m.id;
               return (
-                <div
+                <button
+                  type="button"
                   key={m.id}
+                  aria-pressed={isSelected}
                   onClick={() => setActiveModule(m.id)}
                   style={{
+                    width: "100%",
+                    textAlign: "left",
                     padding: "1rem 1.25rem",
                     borderRadius: "var(--radius-md)",
                     backgroundColor: isSelected ? "rgba(245, 158, 11, 0.15)" : "var(--bg-surface)",
@@ -1051,7 +1055,7 @@ export default function Home() {
                   <div style={{ fontSize: "0.95rem", fontWeight: 700, color: "var(--text-primary)" }}>
                     {m.title}
                   </div>
-                </div>
+                </button>
               );
             })}
           </div>
@@ -1404,24 +1408,30 @@ export default function Home() {
                   transition: "all 0.15s ease",
                 }}
               >
-                <div
+                <button
+                  type="button"
+                  aria-expanded={isOpen}
                   onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
                   style={{
+                    width: "100%",
+                    textAlign: "left",
                     padding: "1.25rem 1.5rem",
                     display: "flex",
                     justifyContent: "space-between",
                     alignItems: "center",
+                    gap: "1rem",
                     cursor: "pointer",
                     fontWeight: 700,
                     fontSize: "1.05rem",
                     color: "var(--text-primary)",
+                    backgroundColor: "transparent",
                   }}
                 >
                   <span>{faq.question}</span>
-                  <span style={{ fontSize: "1.2rem", color: "var(--brand-primary)", transform: isOpen ? "rotate(45deg)" : "none", transition: "transform 0.15s ease" }}>
+                  <span style={{ fontSize: "1.2rem", color: "var(--brand-primary)", transform: isOpen ? "rotate(45deg)" : "none", transition: "transform 0.15s ease", flexShrink: 0 }}>
                     +
                   </span>
-                </div>
+                </button>
 
                 {isOpen && (
                   <div

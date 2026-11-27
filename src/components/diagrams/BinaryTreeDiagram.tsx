@@ -50,6 +50,8 @@ export function BinaryTreeDiagram({ trees }: BinaryTreeDiagramProps) {
       {trees.map((tree, tIdx) => {
         const { positioned, lines } = layoutTree(tree.rootId, tree.nodes);
         const nodeCount = Object.keys(tree.nodes).length;
+        const maxY = Object.values(positioned).reduce((m, p) => Math.max(m, p.y), 160);
+        const svgHeight = Math.max(220, maxY + 45);
 
         return (
           <div key={tIdx} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
@@ -71,8 +73,8 @@ export function BinaryTreeDiagram({ trees }: BinaryTreeDiagramProps) {
             >
               <svg
                 width="440"
-                height="220"
-                viewBox="0 0 440 220"
+                height={svgHeight}
+                viewBox={`0 0 440 ${svgHeight}`}
                 className="w-full max-w-[440px] h-auto"
                 style={{ overflow: "visible" }}
               >

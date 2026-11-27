@@ -140,7 +140,7 @@ export default function AdminBatches() {
     try {
       const { assignment } = await api.assignBatchInstructor(selectedBatchId, instructorUserId.trim());
       setInstMsg(`Assigned ${assignment.fullName} (${assignment.email})`);
-      setInstructorUserId('');
+      if (users.length === 0) setInstructorUserId('');
       await loadInstructors(selectedBatchId);
     } catch (e: unknown) {
       setInstErr(apiErr(e));
@@ -161,7 +161,7 @@ export default function AdminBatches() {
     <Guard requireAdmin allowInstructor={false}>
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <Link href="/admin" className="text-sm text-stone-500 hover:text-stone-900 dark:hover:text-white">
-          ← Studio
+          ← Admin Console
         </Link>
         <h1 className="mt-2 text-3xl font-bold text-stone-900 dark:text-stone-100 mb-6">
           Batches & Instructors
@@ -277,7 +277,7 @@ export default function AdminBatches() {
             </AdminForm>
           </div>
 
-          <section className="card-calm rounded-2xl p-6 h-fit">
+          <section className="card-calm rounded-2xl p-6 h-fit lg:sticky lg:top-20">
             <h2 className="font-semibold text-stone-900 dark:text-stone-100 mb-4">
               All batches ({batches.length})
             </h2>

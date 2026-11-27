@@ -48,7 +48,7 @@ export default function ContinueLearning() {
       aria-label="Continue learning"
       className="card-calm mt-8 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4"
     >
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 text-base" aria-hidden="true">
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 text-base" aria-hidden="true">
         ▶
       </div>
       <div className="flex-1 min-w-0">

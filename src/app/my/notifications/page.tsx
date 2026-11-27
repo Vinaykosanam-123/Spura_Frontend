@@ -93,6 +93,10 @@ export default function NotificationsPage() {
     try {
       await api.markAllNotificationsRead();
       await load();
+    } catch (e: unknown) {
+      if ((e as ApiError)?.status === 401) {
+        router.push('/login');
+      }
     } finally {
       setBusy(false);
     }

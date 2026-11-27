@@ -17,15 +17,15 @@ export default function FeedbackPage() {
 
   const load = async () => {
     try {
-      const data = await api.me().catch(() => null);
-      if (!data) {
-        router.push('/login');
-        return;
-      }
+      await api.me();
       const fb = await api.myFeedback().catch(() => ({ feedback: [] as FeedbackItem[] }));
       setItems(fb.feedback);
     } catch (e: unknown) {
-      if ((e as ApiError)?.status === 401) router.push('/login');
+      if ((e as ApiError)?.status === 401) {
+        router.push('/login');
+        return;
+      }
+      toast('error', 'Could not load feedback history.');
     }
   };
 
@@ -33,16 +33,15 @@ export default function FeedbackPage() {
     let active = true;
     (async () => {
       try {
-        const data = await api.me().catch(() => null);
+        await api.me();
         if (!active) return;
-        if (!data) {
-          router.push('/login');
-          return;
-        }
         const fb = await api.myFeedback().catch(() => ({ feedback: [] as FeedbackItem[] }));
         if (active) setItems(fb.feedback);
       } catch (e: unknown) {
-        if (active && (e as ApiError)?.status === 401) router.push('/login');
+        if (!active) return;
+        if ((e as ApiError)?.status === 401) {
+          router.push('/login');
+        }
       }
     })();
     return () => {

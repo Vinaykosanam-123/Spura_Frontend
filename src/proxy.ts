@@ -8,8 +8,10 @@ export async function proxy(req: NextRequest) {
     return NextResponse.next();
   }
 
-  const { pathname } = req.nextUrl;
+  const { pathname, search } = req.nextUrl;
+  const fullPath = `${pathname}${search}`;
   const isAuthPage = pathname === '/login' || pathname === '/register';
+  const isPrivilegedRoute = pathname.startsWith('/admin') || pathname.startsWith('/studio');
   const session = req.cookies.get(SESSION_COOKIE)?.value;
 
   if (!session) {
@@ -17,7 +19,7 @@ export async function proxy(req: NextRequest) {
       return NextResponse.next();
     }
     const loginUrl = new URL('/login', req.url);
-    loginUrl.searchParams.set('next', pathname);
+    loginUrl.searchParams.set('next', fullPath);
     return NextResponse.redirect(loginUrl);
   }
 
@@ -37,39 +39,76 @@ export async function proxy(req: NextRequest) {
         return res;
       }
       const loginUrl = new URL('/login', req.url);
-      loginUrl.searchParams.set('next', pathname);
+      loginUrl.searchParams.set('next', fullPath);
       const res = NextResponse.redirect(loginUrl);
       res.cookies.delete(SESSION_COOKIE);
       return res;
     }
 
-    if (meRes.ok) {
-      const data = (await meRes.json().catch(() => null)) as {
-        user?: { id: string; roles?: string[] };
-      } | null;
-
-      if (isAuthPage && data?.user?.id) {
-        const nextParam = req.nextUrl.searchParams.get('next');
-        const target =
-          nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
-            ? nextParam
-            : '/my';
-        return NextResponse.redirect(new URL(target, req.url));
+    if (!meRes.ok) {
+      if (isPrivilegedRoute) {
+        const loginUrl = new URL('/login', req.url);
+        loginUrl.searchParams.set('next', fullPath);
+        return NextResponse.redirect(loginUrl);
       }
+      return NextResponse.next();
+    }
 
-      if (pathname.startsWith('/admin') || pathname.startsWith('/studio')) {
-        const roles = data?.user?.roles ?? [];
-        const allowed =
-          roles.includes('admin') ||
-          roles.includes('mentor') ||
-          roles.includes('instructor');
-        if (!allowed) {
-          return NextResponse.redirect(new URL('/my', req.url));
+    const data = (await meRes.json().catch(() => null)) as {
+      user?: { id: string; roles?: string[] };
+    } | null;
+
+    if (!data?.user?.id) {
+      if (isPrivilegedRoute) {
+        const loginUrl = new URL('/login', req.url);
+        loginUrl.searchParams.set('next', fullPath);
+        return NextResponse.redirect(loginUrl);
+      }
+      return NextResponse.next();
+    }
+
+    if (isAuthPage) {
+      const nextParam = req.nextUrl.searchParams.get('next');
+      let targetUrl = new URL('/my', req.url);
+      if (
+        nextParam &&
+        nextParam.startsWith('/') &&
+        !nextParam.startsWith('//') &&
+        !nextParam.startsWith('/\\')
+      ) {
+        try {
+          const candidate = new URL(nextParam, req.url);
+          if (candidate.origin === req.nextUrl.origin) {
+            targetUrl = candidate;
+          }
+        } catch {
+          // Fall back to /my
         }
+      }
+      return NextResponse.redirect(targetUrl);
+    }
+
+    if (pathname.startsWith('/admin')) {
+      const roles = data.user.roles ?? [];
+      if (!roles.includes('admin')) {
+        return NextResponse.redirect(new URL('/my', req.url));
+      }
+    } else if (pathname.startsWith('/studio')) {
+      const roles = data.user.roles ?? [];
+      const allowed =
+        roles.includes('admin') ||
+        roles.includes('mentor') ||
+        roles.includes('instructor');
+      if (!allowed) {
+        return NextResponse.redirect(new URL('/my', req.url));
       }
     }
   } catch {
-    // If backend is momentarily waking up on cold start, allow client Guard to handle retry
+    if (isPrivilegedRoute) {
+      const loginUrl = new URL('/login', req.url);
+      loginUrl.searchParams.set('next', fullPath);
+      return NextResponse.redirect(loginUrl);
+    }
   }
 
   return NextResponse.next();

@@ -150,7 +150,7 @@ export default function BatchTable({
                 <td className="px-4 py-3 text-stone-600 dark:text-stone-400 whitespace-nowrap">
                   {formatDate(batchStart(b))} → {formatDate(batchEnd(b))}
                 </td>
-                <td className="px-4 py-3 whitespace-nowrap font-medium text-amber-400">
+                <td className="px-4 py-3 whitespace-nowrap font-medium text-amber-600 dark:text-amber-400">
                   {formatPrice(b.tuitionAmountMinor, b.currency)}
                 </td>
                 <td className="px-4 py-3">

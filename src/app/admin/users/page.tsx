@@ -1,5 +1,5 @@
 'use client';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import type { User } from '@/lib/types';
@@ -15,6 +15,7 @@ export default function AdminUsersPage() {
   const [roleFilter, setRoleFilter] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
   const PAGE_SIZE = 50;
+  const querySeqRef = useRef(0);
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -25,6 +26,7 @@ export default function AdminUsersPage() {
   const [ok, setOk] = useState('');
 
   const load = useCallback(async () => {
+    const seq = ++querySeqRef.current;
     setLoading(true);
     try {
       const r = await api.adminUsers({
@@ -34,18 +36,22 @@ export default function AdminUsersPage() {
         limit: PAGE_SIZE,
         offset: 0,
       });
+      if (seq !== querySeqRef.current) return;
       const fetched = r.users ?? [];
       setUsers(fetched);
       setHasMore(fetched.length === PAGE_SIZE);
-    } catch {
-      setUsers([]);
+    } catch (err: unknown) {
+      if (seq !== querySeqRef.current) return;
+      setError(apiErr(err));
       setHasMore(false);
     } finally {
-      setLoading(false);
+      if (seq === querySeqRef.current) setLoading(false);
     }
   }, [q, roleFilter, statusFilter]);
 
   const loadMore = async () => {
+    if (loadingMore || loading) return;
+    const seq = querySeqRef.current;
     setLoadingMore(true);
     try {
       const r = await api.adminUsers({
@@ -55,18 +61,20 @@ export default function AdminUsersPage() {
         limit: PAGE_SIZE,
         offset: users.length,
       });
+      if (seq !== querySeqRef.current) return;
       const fetched = r.users ?? [];
       setUsers((prev) => [...prev, ...fetched]);
       setHasMore(fetched.length === PAGE_SIZE);
-    } catch {
-      // ignore
+    } catch (err: unknown) {
+      if (seq === querySeqRef.current) setError(apiErr(err));
     } finally {
-      setLoadingMore(false);
+      if (seq === querySeqRef.current) setLoadingMore(false);
     }
   };
 
   useEffect(() => {
     let active = true;
+    const seq = ++querySeqRef.current;
     api.adminUsers({
       q: q.trim() || undefined,
       role: roleFilter || undefined,
@@ -75,18 +83,18 @@ export default function AdminUsersPage() {
       offset: 0,
     })
       .then((r) => {
-        if (!active) return;
+        if (!active || seq !== querySeqRef.current) return;
         const fetched = r.users ?? [];
         setUsers(fetched);
         setHasMore(fetched.length === PAGE_SIZE);
       })
-      .catch(() => {
-        if (!active) return;
-        setUsers([]);
+      .catch((err: unknown) => {
+        if (!active || seq !== querySeqRef.current) return;
+        setError(apiErr(err));
         setHasMore(false);
       })
       .finally(() => {
-        if (active) setLoading(false);
+        if (active && seq === querySeqRef.current) setLoading(false);
       });
     return () => {
       active = false;
@@ -100,8 +108,8 @@ export default function AdminUsersPage() {
     setBusy(true);
     try {
       const r = await api.adminCreateUser({
-        fullName,
-        email,
+        fullName: fullName.trim(),
+        email: email.trim(),
         password,
         roles: [newRole],
       });
@@ -157,7 +165,7 @@ export default function AdminUsersPage() {
     <Guard requireAdmin allowInstructor={false}>
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <Link href="/admin" className="text-sm text-stone-500 hover:text-stone-900 dark:hover:text-white">
-          ← Studio
+          ← Admin Console
         </Link>
         <h1 className="mt-2 text-3xl font-bold text-stone-900 dark:text-stone-100 mb-6">
           Users & RBAC

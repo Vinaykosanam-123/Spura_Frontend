@@ -113,7 +113,7 @@ export default function AdminQuestions() {
     <Guard requireAdmin>
       <main className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
         <Link href="/admin" className="text-sm text-stone-500 hover:text-stone-900 dark:hover:text-white">
-          ← Studio
+          ← Admin Console
         </Link>
         <h1 className="mt-2 text-3xl font-bold text-stone-900 dark:text-stone-100 mb-6">Questions</h1>
         <div className="space-y-6">

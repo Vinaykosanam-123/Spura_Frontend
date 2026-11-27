@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import Guard from "@/components/Guard";
+import SpuraLogo from "@/components/SpuraLogo";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000").replace(/\/+$/, "");
 
@@ -87,25 +88,40 @@ function StudioContent() {
 
   // Notification Toast
   const [notification, setNotification] = useState<string | null>(null);
+  const toastTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const localIdSeqRef = React.useRef(1000);
+  const nextLocalId = (prefix: string) => `${prefix}-${++localIdSeqRef.current}`;
 
   const showToast = (msg: string) => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
     setNotification(msg);
-    setTimeout(() => setNotification(null), 3500);
+    toastTimerRef.current = setTimeout(() => setNotification(null), 3500);
   };
 
   useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
     async function loadData() {
       setIsLoading(true);
       try {
         const res = await studioFetch("/api/v1/studio/courses");
+        if (!active) return;
         if (res.ok) {
           const data = await res.json();
+          if (!active) return;
           if (Array.isArray(data.courses)) {
             if (data.courses.length > 0) {
               const firstId = data.courses[0].id;
               const fullRes = await studioFetch(`/api/v1/studio/courses/${firstId}`);
+              if (!active) return;
               if (fullRes.ok) {
                 const fullData = await fullRes.json();
+                if (!active) return;
                 setCourses([fullData.course, ...data.courses.slice(1)]);
               } else {
                 setCourses(data.courses);
@@ -123,15 +139,36 @@ function StudioContent() {
       } catch {
         // API unreachable
       }
+      if (!active) return;
       setCourses([]);
       setActiveCourseId("");
       setIsLoading(false);
     }
 
     loadData();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const activeCourse = courses.find((c) => c.id === activeCourseId) || courses[0];
+
+  const handleSelectCourse = async (courseId: string) => {
+    setActiveCourseId(courseId);
+    const target = courses.find((c) => c.id === courseId);
+    if (!target || Array.isArray(target.sections) || !isBackendConnected) return;
+    try {
+      const fullRes = await studioFetch(`/api/v1/studio/courses/${courseId}`);
+      if (fullRes.ok) {
+        const fullData = await fullRes.json();
+        if (fullData?.course) {
+          setCourses((prev) => prev.map((c) => (c.id === courseId ? fullData.course : c)));
+        }
+      }
+    } catch {
+      // keep existing summary
+    }
+  };
 
   // Create Course
   const handleCreateCourse = async (e: React.FormEvent) => {
@@ -145,28 +182,32 @@ function StudioContent() {
       published: true,
     };
 
-    try {
-      if (isBackendConnected) {
+    if (isBackendConnected) {
+      try {
         const res = await studioFetch("/api/v1/studio/courses", {
           method: "POST",
           body: JSON.stringify(payload),
         });
-        if (res.ok) {
-          const data = await res.json();
-          setCourses([data.course, ...courses]);
-          setActiveCourseId(data.course.id);
-          setShowNewCourseModal(false);
-          setNewCourseTitle("");
-          setNewCourseDescription("");
-          showToast(`Course "${data.course.title}" created & published!`);
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          showToast(errData.message || `Could not create course (${res.status}).`);
           return;
         }
+        const data = await res.json();
+        setCourses((prev) => [data.course, ...prev]);
+        setActiveCourseId(data.course.id);
+        setShowNewCourseModal(false);
+        setNewCourseTitle("");
+        setNewCourseDescription("");
+        showToast(`Course "${data.course.title}" created & published!`);
+        return;
+      } catch {
+        showToast("Network error while creating course.");
+        return;
       }
-    } catch {
-      // fallback
     }
 
-    const newId = "c-" + Date.now();
+    const newId = nextLocalId("c");
     const newCourse: Course = {
       id: newId,
       slug: newCourseTitle.toLowerCase().replace(/[^a-z0-9]+/g, "-"),
@@ -176,7 +217,7 @@ function StudioContent() {
       published: true,
       sections: [
         {
-          id: "s-" + Date.now(),
+          id: nextLocalId("s"),
           courseId: newId,
           position: 1,
           title: "Week 01 - Introduction & Core Concepts",
@@ -186,7 +227,7 @@ function StudioContent() {
       ],
     };
 
-    setCourses([newCourse, ...courses]);
+    setCourses((prev) => [newCourse, ...prev]);
     setActiveCourseId(newId);
     setShowNewCourseModal(false);
     setNewCourseTitle("");
@@ -201,31 +242,37 @@ function StudioContent() {
 
     const title = newSectionTitle.trim();
 
-    try {
-      if (isBackendConnected) {
+    if (isBackendConnected) {
+      try {
         const res = await studioFetch(`/api/v1/studio/courses/${activeCourse.id}/sections`, {
           method: "POST",
           body: JSON.stringify({ title }),
         });
-        if (res.ok) {
-          const data = await res.json();
-          const updated = {
-            ...activeCourse,
-            sections: [...(activeCourse.sections || []), data.section],
-          };
-          setCourses(courses.map((c) => (c.id === activeCourse.id ? updated : c)));
-          setNewSectionTitle("");
-          setShowAddSectionInput(false);
-          showToast(`Section "${title}" added.`);
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          showToast(errData.message || `Could not add section (${res.status}).`);
           return;
         }
+        const data = await res.json();
+        setCourses((prev) =>
+          prev.map((c) =>
+            c.id === activeCourse.id
+              ? { ...c, sections: [...(c.sections || []), data.section] }
+              : c
+          )
+        );
+        setNewSectionTitle("");
+        setShowAddSectionInput(false);
+        showToast(`Section "${title}" added.`);
+        return;
+      } catch {
+        showToast("Network error while adding section.");
+        return;
       }
-    } catch {
-      // fallback
     }
 
     const newSection: Section = {
-      id: "s-" + Date.now(),
+      id: nextLocalId("s"),
       courseId: activeCourse.id,
       position: (activeCourse.sections?.length || 0) + 1,
       title,
@@ -233,11 +280,13 @@ function StudioContent() {
       lectures: [],
     };
 
-    const updatedCourse = {
-      ...activeCourse,
-      sections: [...(activeCourse.sections || []), newSection],
-    };
-    setCourses(courses.map((c) => (c.id === activeCourse.id ? updatedCourse : c)));
+    setCourses((prev) =>
+      prev.map((c) =>
+        c.id === activeCourse.id
+          ? { ...c, sections: [...(c.sections || []), newSection] }
+          : c
+      )
+    );
     setNewSectionTitle("");
     setShowAddSectionInput(false);
     showToast(`Section "${title}" added.`);
@@ -247,40 +296,58 @@ function StudioContent() {
   const handleAddLecture = async (sectionId: string) => {
     if (!lectureTitle.trim() || !activeCourse) return;
 
+    const safeDuration = Number.isFinite(Number(lectureDuration)) && Number(lectureDuration) > 0
+      ? Math.round(Number(lectureDuration))
+      : 30;
+
     const input = {
       title: lectureTitle.trim(),
       videoUrl: lectureVideoUrl.trim() || undefined,
       notes: lectureNotes.trim() || undefined,
-      durationMinutes: lectureDuration || 30,
+      durationMinutes: safeDuration,
       published: true,
     };
 
-    try {
-      if (isBackendConnected) {
+    if (isBackendConnected) {
+      try {
         const res = await studioFetch(`/api/v1/studio/sections/${sectionId}/lectures`, {
           method: "POST",
           body: JSON.stringify(input),
         });
-        if (res.ok) {
-          const data = await res.json();
-          const updatedSections = (activeCourse.sections || []).map((sec) =>
-            sec.id === sectionId ? { ...sec, lectures: [...sec.lectures, data.lecture] } : sec
-          );
-          setCourses(courses.map((c) => (c.id === activeCourse.id ? { ...activeCourse, sections: updatedSections } : c)));
-          setActiveSectionForLecture(null);
-          setLectureTitle("");
-          setLectureVideoUrl("");
-          setLectureNotes("");
-          showToast(`Lecture added.`);
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          showToast(errData.message || `Could not add lecture (${res.status}).`);
           return;
         }
+        const data = await res.json();
+        setCourses((prev) =>
+          prev.map((c) =>
+            c.id === activeCourse.id
+              ? {
+                  ...c,
+                  sections: (c.sections || []).map((sec) =>
+                    sec.id === sectionId
+                      ? { ...sec, lectures: [...(sec.lectures || []), data.lecture] }
+                      : sec
+                  ),
+                }
+              : c
+          )
+        );
+        setActiveSectionForLecture(null);
+        setLectureTitle("");
+        setLectureVideoUrl("");
+        setLectureNotes("");
+        showToast(`Lecture added.`);
+        return;
+      } catch {
+        showToast("Network error while adding lecture.");
+        return;
       }
-    } catch {
-      // fallback
     }
 
     const newLecture: Lecture = {
-      id: "l-" + Date.now(),
+      id: nextLocalId("l"),
       sectionId,
       position: 99,
       title: input.title,
@@ -290,15 +357,23 @@ function StudioContent() {
       published: true,
     };
 
-    const updatedSections = (activeCourse.sections || []).map((sec) => {
-      if (sec.id === sectionId) {
-        newLecture.position = sec.lectures.length + 1;
-        return { ...sec, lectures: [...sec.lectures, newLecture] };
-      }
-      return sec;
-    });
-
-    setCourses(courses.map((c) => (c.id === activeCourse.id ? { ...activeCourse, sections: updatedSections } : c)));
+    setCourses((prev) =>
+      prev.map((c) =>
+        c.id === activeCourse.id
+          ? {
+              ...c,
+              sections: (c.sections || []).map((sec) => {
+                if (sec.id === sectionId) {
+                  const existing = sec.lectures || [];
+                  newLecture.position = existing.length + 1;
+                  return { ...sec, lectures: [...existing, newLecture] };
+                }
+                return sec;
+              }),
+            }
+          : c
+      )
+    );
     setActiveSectionForLecture(null);
     setLectureTitle("");
     setLectureVideoUrl("");
@@ -327,30 +402,44 @@ function StudioContent() {
       };
     });
 
-    try {
-      if (isBackendConnected) {
+    if (isBackendConnected) {
+      try {
         const res = await studioFetch(`/api/v1/studio/sections/${sectionId}/lectures/bulk`, {
           method: "POST",
           body: JSON.stringify({ lectures: lectureInputs }),
         });
-        if (res.ok) {
-          const data = await res.json();
-          const updatedSections = (activeCourse.sections || []).map((sec) =>
-            sec.id === sectionId ? { ...sec, lectures: [...sec.lectures, ...data.lectures] } : sec
-          );
-          setCourses(courses.map((c) => (c.id === activeCourse.id ? { ...activeCourse, sections: updatedSections } : c)));
-          setActiveSectionForBulk(null);
-          setBulkLecturesText("");
-          showToast(`Added ${data.lectures.length} lectures.`);
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          showToast(errData.message || `Could not bulk add lectures (${res.status}).`);
           return;
         }
+        const data = await res.json();
+        setCourses((prev) =>
+          prev.map((c) =>
+            c.id === activeCourse.id
+              ? {
+                  ...c,
+                  sections: (c.sections || []).map((sec) =>
+                    sec.id === sectionId
+                      ? { ...sec, lectures: [...(sec.lectures || []), ...(data.lectures || [])] }
+                      : sec
+                  ),
+                }
+              : c
+          )
+        );
+        setActiveSectionForBulk(null);
+        setBulkLecturesText("");
+        showToast(`Added ${(data.lectures || []).length} lectures.`);
+        return;
+      } catch {
+        showToast("Network error while bulk adding lectures.");
+        return;
       }
-    } catch {
-      // fallback
     }
 
     const createdLectures: Lecture[] = lectureInputs.map((item, idx) => ({
-      id: "l-" + Date.now() + "-" + idx,
+      id: `${nextLocalId("l")}-${idx}`,
       sectionId,
       position: idx + 1,
       title: item.title,
@@ -360,11 +449,20 @@ function StudioContent() {
       published: true,
     }));
 
-    const updatedSections = (activeCourse.sections || []).map((sec) =>
-      sec.id === sectionId ? { ...sec, lectures: [...sec.lectures, ...createdLectures] } : sec
+    setCourses((prev) =>
+      prev.map((c) =>
+        c.id === activeCourse.id
+          ? {
+              ...c,
+              sections: (c.sections || []).map((sec) =>
+                sec.id === sectionId
+                  ? { ...sec, lectures: [...(sec.lectures || []), ...createdLectures] }
+                  : sec
+              ),
+            }
+          : c
+      )
     );
-
-    setCourses(courses.map((c) => (c.id === activeCourse.id ? { ...activeCourse, sections: updatedSections } : c)));
     setActiveSectionForBulk(null);
     setBulkLecturesText("");
     showToast(`Added ${createdLectures.length} lectures.`);
@@ -372,37 +470,64 @@ function StudioContent() {
 
   // Delete Lecture
   const handleDeleteLecture = async (sectionId: string, lectureId: string) => {
+    if (!activeCourse) return;
     if (!confirm("Are you sure you want to delete this lecture?")) return;
 
     if (isBackendConnected) {
       try {
-        await studioFetch(`/api/v1/studio/lectures/${lectureId}`, { method: "DELETE" });
+        const res = await studioFetch(`/api/v1/studio/lectures/${lectureId}`, { method: "DELETE" });
+        if (!res.ok) {
+          showToast(`Could not delete lecture (${res.status}).`);
+          return;
+        }
       } catch {
-        // fallback
+        showToast("Network error while deleting lecture.");
+        return;
       }
     }
 
-    const updatedSections = (activeCourse.sections || []).map((sec) =>
-      sec.id === sectionId ? { ...sec, lectures: sec.lectures.filter((l) => l.id !== lectureId) } : sec
+    setCourses((prev) =>
+      prev.map((c) =>
+        c.id === activeCourse.id
+          ? {
+              ...c,
+              sections: (c.sections || []).map((sec) =>
+                sec.id === sectionId
+                  ? { ...sec, lectures: (sec.lectures || []).filter((l) => l.id !== lectureId) }
+                  : sec
+              ),
+            }
+          : c
+      )
     );
-    setCourses(courses.map((c) => (c.id === activeCourse.id ? { ...activeCourse, sections: updatedSections } : c)));
     showToast("Lecture removed.");
   };
 
   // Delete Section
   const handleDeleteSection = async (sectionId: string) => {
+    if (!activeCourse) return;
     if (!confirm("Delete this section and all its lectures?")) return;
 
     if (isBackendConnected) {
       try {
-        await studioFetch(`/api/v1/studio/sections/${sectionId}`, { method: "DELETE" });
+        const res = await studioFetch(`/api/v1/studio/sections/${sectionId}`, { method: "DELETE" });
+        if (!res.ok) {
+          showToast(`Could not delete section (${res.status}).`);
+          return;
+        }
       } catch {
-        // fallback
+        showToast("Network error while deleting section.");
+        return;
       }
     }
 
-    const updatedSections = (activeCourse.sections || []).filter((sec) => sec.id !== sectionId);
-    setCourses(courses.map((c) => (c.id === activeCourse.id ? { ...activeCourse, sections: updatedSections } : c)));
+    setCourses((prev) =>
+      prev.map((c) =>
+        c.id === activeCourse.id
+          ? { ...c, sections: (c.sections || []).filter((sec) => sec.id !== sectionId) }
+          : c
+      )
+    );
     showToast("Section removed.");
   };
 
@@ -415,7 +540,7 @@ function StudioContent() {
   }
 
   return (
-    <div style={{ minHeight: "calc(100vh - 56px)", backgroundColor: "var(--bg-main)", padding: "2rem 2.5rem" }}>
+    <div style={{ minHeight: "calc(100vh - 64px)", backgroundColor: "var(--bg-main)", padding: "clamp(1.25rem, 3vw, 2rem) clamp(1rem, 3vw, 2.5rem)" }}>
       {/* Toast Notification */}
       {notification && (
         <div
@@ -449,13 +574,16 @@ function StudioContent() {
           gap: "1rem",
         }}
       >
-        <div>
-          <h1 style={{ fontSize: "1.75rem", fontWeight: 700, letterSpacing: "-0.02em" }}>
-            Course Studio
-          </h1>
-          <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginTop: "0.25rem" }}>
-            Add courses, configure sections, and upload lectures with automatic publishing.
-          </p>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.85rem" }}>
+          <SpuraLogo variant="icon" size="lg" />
+          <div>
+            <h1 style={{ fontSize: "1.75rem", fontWeight: 700, letterSpacing: "-0.02em" }}>
+              Course Studio
+            </h1>
+            <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", marginTop: "0.25rem" }}>
+              Add courses, configure sections, and upload lectures with automatic publishing.
+            </p>
+          </div>
         </div>
 
         <button
@@ -496,11 +624,14 @@ function StudioContent() {
           <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
             {courses.map((c) => {
               const isSelected = c.id === activeCourse?.id;
-              const lectureCount = (c.sections || []).reduce((acc, s) => acc + (s.lectures?.length || 0), 0);
+              const sectionCount = Array.isArray(c.sections) ? c.sections.length : (c.sectionCount ?? 0);
+              const lectureCount = Array.isArray(c.sections)
+                ? c.sections.reduce((acc, s) => acc + (s.lectures?.length || 0), 0)
+                : (c.lectureCount ?? 0);
               return (
                 <button
                   key={c.id}
-                  onClick={() => setActiveCourseId(c.id)}
+                  onClick={() => void handleSelectCourse(c.id)}
                   style={{
                     display: "flex",
                     flexDirection: "column",
@@ -519,7 +650,7 @@ function StudioContent() {
                     {c.title}
                   </div>
                   <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "4px" }}>
-                    {c.sections?.length || 0} sections • {lectureCount} lectures
+                    {sectionCount} sections • {lectureCount} lectures
                   </div>
                 </button>
               );
@@ -571,7 +702,7 @@ function StudioContent() {
                 href="/coding"
                 style={{
                   padding: "0.5rem 1rem",
-                  backgroundColor: "rgba(255, 255, 255, 0.06)",
+                  backgroundColor: "var(--bg-surface-elevated)",
                   border: "1px solid var(--border-subtle)",
                   borderRadius: "var(--radius-sm)",
                   color: "var(--text-primary)",
@@ -659,7 +790,7 @@ function StudioContent() {
                           fontSize: "0.75rem",
                           fontWeight: 500,
                           borderRadius: "var(--radius-sm)",
-                          backgroundColor: "rgba(255, 255, 255, 0.06)",
+                          backgroundColor: "var(--bg-surface)",
                           color: "var(--text-secondary)",
                           border: "1px solid var(--border-subtle)",
                         }}
@@ -693,7 +824,7 @@ function StudioContent() {
                       <h4 style={{ fontSize: "0.85rem", fontWeight: 600, marginBottom: "0.75rem", color: "var(--brand-primary)" }}>
                         Add Lecture to &quot;{section.title}&quot;
                       </h4>
-                      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem", marginBottom: "0.75rem" }}>
+                      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "0.75rem", marginBottom: "0.75rem" }}>
                         <div>
                           <label style={{ display: "block", fontSize: "0.75rem", color: "var(--text-secondary)", marginBottom: "4px" }}>
                             Lecture Title *
@@ -883,7 +1014,8 @@ function StudioContent() {
                               alignItems: "center",
                               justifyContent: "space-between",
                               padding: "0.6rem 0.85rem",
-                              backgroundColor: "rgba(9, 12, 16, 0.72)",
+                              backgroundColor: "var(--bg-surface-elevated)",
+                              border: "1px solid var(--border-subtle)",
                               borderRadius: "var(--radius-sm)",
                             }}
                           >

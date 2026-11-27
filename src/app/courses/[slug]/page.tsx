@@ -7,8 +7,7 @@ import { courseDurationLabel } from '@/lib/format';
 export const revalidate = 60;
 
 async function getCourse(slug: string): Promise<CourseDetail | null> {
-  const base = process.env.NEXT_PUBLIC_API_URL;
-  if (!base) return null;
+  const base = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
   if (process.env.NEXT_PUBLIC_DEV_BYPASS === 'true') {
     const { mockResponse } = await import('@/lib/mock');
     const data = mockResponse(`/api/v1/catalog/courses/${slug}`, 'GET');

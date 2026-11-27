@@ -95,6 +95,7 @@ export default async function BankPage({
               />
               {difficulty && <input type="hidden" name="difficulty" value={difficulty} />}
               {topic && <input type="hidden" name="topic" value={topic} />}
+              {solvedFilter && <input type="hidden" name="solved" value={solvedFilter} />}
             </form>
             <p className="shrink-0 text-[14px] tabular-nums text-stone-500 dark:text-stone-400">
               <span className="font-semibold text-amber-500 dark:text-amber-400">{solved}</span>/{questions.length} Solved
@@ -190,7 +191,7 @@ export default async function BankPage({
         </div>
 
         {/* Right rail */}
-        <aside className="space-y-5 lg:sticky lg:top-20">
+        <aside className="space-y-5 lg:sticky lg:top-20 lg:self-start">
           <ActivityCalendar />
           <section className="card-calm rounded-2xl p-5" aria-label="Trending companies">
             <h2 className="text-[15px] font-semibold text-stone-900 dark:text-stone-50">Trending companies</h2>

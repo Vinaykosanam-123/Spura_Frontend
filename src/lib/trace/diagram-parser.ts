@@ -117,9 +117,9 @@ export function extractLinkedLists(
 
   if (listNodeIds.size === 0) return [];
 
-  // Map pointer variable names from stack to node ids
+  // Map pointer variable names from stack to node ids (innermost active frame first)
   const pointerMap = new Map<string, string[]>(); // nodeId -> ['head', 'curr']
-  for (const frame of step.stack) {
+  for (const frame of [...step.stack].reverse()) {
     for (const [name, val] of frame.vars) {
       if (val.t === "r" && listNodeIds.has(val.id)) {
         const existing = pointerMap.get(val.id) || [];
@@ -194,6 +194,15 @@ export function extractLinkedLists(
   return lists;
 }
 
+const NON_POINTER_VAR_NAMES = new Set([
+  "x", "val", "v", "num", "target", "t", "k", "n", "h", "hours", "hrs",
+  "s", "sum", "window_sum", "best", "ans", "res", "count", "cnt",
+  "maxf", "mf", "water", "lmax", "rmax", "lm", "rm", "prefix", "suffix",
+  "price", "min_price", "profit", "curr_sum", "max_sum", "missing",
+  "amount", "c", "coin", "cur", "visited", "vis", "u", "ok", "first",
+  "lh", "rh", "height", "width", "a", "b", "d", "e", "p", "q",
+]);
+
 /**
  * Detects and extracts Arrays/Lists with pointer variables (like i, j, left, right, mid).
  */
@@ -203,14 +212,18 @@ export function extractArraysWithPointers(
 ): DiagramArray[] {
   const result: DiagramArray[] = [];
 
-  // Gather integer variables from stack frames
+  // Gather integer variables and array references from stack frames (innermost frame prioritized)
   const intVars: Array<{ name: string; val: number }> = [];
+  const seenIntVarNames = new Set<string>();
   const arrayRefs = new Map<string, { name: string; id: string }>();
 
-  for (const frame of step.stack) {
+  for (const frame of [...step.stack].reverse()) {
     for (const [name, val] of frame.vars) {
       if (val.t === "p" && typeof val.n === "number" && Number.isInteger(val.n)) {
-        intVars.push({ name, val: val.n });
+        if (!seenIntVarNames.has(name)) {
+          seenIntVarNames.add(name);
+          intVars.push({ name, val: val.n });
+        }
       } else if (val.t === "r") {
         const obj = heap[val.id];
         if (obj && (obj.kind === "list" || obj.kind === "tuple")) {
@@ -236,8 +249,8 @@ export function extractArraysWithPointers(
     // Find pointers pointing to this array's valid indices
     const pointers: DiagramPointer[] = [];
     for (const { name: varName, val } of intVars) {
+      if (NON_POINTER_VAR_NAMES.has(varName.toLowerCase())) continue;
       if (val >= 0 && val < items.length) {
-        // Exclude common non-pointer counters unless they make sense
         pointers.push({
           name: varName,
           index: val,
@@ -249,8 +262,12 @@ export function extractArraysWithPointers(
 
     // Check for binary search / two pointers active range [left, right]
     let activeRange: { start: number; end: number } | undefined;
-    const leftVar = intVars.find((v) => v.name.toLowerCase() === "left" || v.name.toLowerCase() === "lo");
-    const rightVar = intVars.find((v) => v.name.toLowerCase() === "right" || v.name.toLowerCase() === "hi");
+    const leftVar = intVars.find((v) =>
+      ["left", "lo", "l", "low", "start"].includes(v.name.toLowerCase())
+    );
+    const rightVar = intVars.find((v) =>
+      ["right", "hi", "r", "high", "end"].includes(v.name.toLowerCase())
+    );
     if (leftVar && rightVar && leftVar.val <= rightVar.val) {
       activeRange = { start: Math.max(0, leftVar.val), end: Math.min(items.length - 1, rightVar.val) };
     }
@@ -292,9 +309,9 @@ export function extractBinaryTrees(
 
   if (treeNodeIds.size === 0) return [];
 
-  // Pointer map
+  // Pointer map (innermost active frame first)
   const pointerMap = new Map<string, string[]>();
-  for (const frame of step.stack) {
+  for (const frame of [...step.stack].reverse()) {
     for (const [name, val] of frame.vars) {
       if (val.t === "r" && treeNodeIds.has(val.id)) {
         const existing = pointerMap.get(val.id) || [];
@@ -360,27 +377,31 @@ export function extractBinaryTrees(
 }
 
 /**
- * Detects and extracts Stacks from list objects named 'stack', 'st', etc.
+ * Detects and extracts Stacks & Queues from list/deque objects named 'stack', 'st', 'queue', 'q', 'dq', etc.
  */
 export function extractStacks(
   step: TraceStep,
   heap: Record<string, HeapObject | null>
 ): DiagramStack[] {
   const stacks: DiagramStack[] = [];
+  const seenIds = new Set<string>();
 
-  for (const frame of step.stack) {
+  for (const frame of [...step.stack].reverse()) {
     for (const [name, val] of frame.vars) {
-      if (
-        (name.toLowerCase().includes("stack") || name.toLowerCase() === "st") &&
-        val.t === "r"
-      ) {
-        const obj = heap[val.id];
-        if (obj && (obj.kind === "list" || obj.kind === "deque")) {
-          stacks.push({
-            name,
-            items: obj.items.map((it) => traceValToString(it, heap)),
-          });
-        }
+      if (val.t !== "r" || seenIds.has(val.id)) continue;
+      const obj = heap[val.id];
+      if (!obj || (obj.kind !== "list" && obj.kind !== "deque")) continue;
+      const lower = name.toLowerCase();
+      const isStackOrQueueName =
+        lower.includes("stack") ||
+        lower.includes("queue") ||
+        ["st", "q", "dq", "deque", "path"].includes(lower);
+      if (obj.kind === "deque" || isStackOrQueueName) {
+        seenIds.add(val.id);
+        stacks.push({
+          name,
+          items: obj.items.map((it) => traceValToString(it, heap)),
+        });
       }
     }
   }
@@ -394,11 +415,10 @@ export function extractStacks(
 export function buildRecursionTree(steps: TraceStep[], currentStepIdx: number): RecursionTreeNode | null {
   if (steps.length === 0) return null;
 
-  // Track function calls that have depth > 1 (excluding global)
   const currentStep = steps[currentStepIdx];
   if (!currentStep) return null;
 
-  // Root synthetic node
+  // Root synthetic node representing global frame
   const rootNode: RecursionTreeNode = {
     id: "root",
     name: "main",
@@ -415,37 +435,50 @@ export function buildRecursionTree(steps: TraceStep[], currentStepIdx: number): 
     const step = steps[i];
     const frameDepth = step.stack.length;
 
-    // Detect function invocation / push
-    if (frameDepth > stack.length) {
-      const topFrame = step.stack[step.stack.length - 1];
-      const argsStr = topFrame.vars.map(([k, v]) => `${k}=${v.t === "p" ? v.r : "#" + v.id}`).join(", ");
+    // Pop any completed frames if stack depth decreased without an explicit return step
+    while (stack.length > frameDepth) {
+      const popped = stack.pop();
+      if (popped && popped.status !== "returned") {
+        popped.status = "returned";
+      }
+    }
+
+    // Push any newly entered frames
+    while (stack.length < frameDepth) {
+      const targetFrame = step.stack[stack.length];
+      const argsStr = targetFrame.vars
+        .map(([k, v]) => `${k}=${v.t === "p" ? v.r : "#" + v.id}`)
+        .join(", ");
       const newNode: RecursionTreeNode = {
         id: `call-${nodeIdSeq++}`,
-        name: topFrame.name,
+        name: targetFrame.name,
         args: `(${argsStr})`,
-        status: i === currentStepIdx ? "active" : "waiting",
+        status: "waiting",
         children: [],
         depth: stack.length,
       };
       stack[stack.length - 1].children.push(newNode);
       stack.push(newNode);
-    } else if (frameDepth < stack.length) {
-      // Function return / pop
-      const popped = stack.pop();
-      if (popped && step.event === "return") {
-        popped.status = "returned";
-        const returningFrame = step.stack[step.stack.length - 1];
-        if (returningFrame?.ret) {
-          popped.returnValue = traceValToString(returningFrame.ret, step.heap);
-        }
-      }
-    } else if (step.event === "return" && stack.length > 1) {
+    }
+
+    // Handle explicit return event on the top frame
+    if (step.event === "return" && stack.length > 1) {
       const current = stack[stack.length - 1];
       current.status = "returned";
       const frame = step.stack[step.stack.length - 1];
       if (frame?.ret) {
         current.returnValue = traceValToString(frame.ret, step.heap);
       }
+      if (i < currentStepIdx) {
+        stack.pop();
+      }
+    }
+  }
+
+  // Mark active vs waiting on the remaining live call stack
+  for (let idx = 1; idx < stack.length; idx++) {
+    if (stack[idx].status !== "returned") {
+      stack[idx].status = idx === stack.length - 1 ? "active" : "waiting";
     }
   }
 

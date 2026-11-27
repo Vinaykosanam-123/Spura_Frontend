@@ -31,7 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       suppressHydrationWarning
       data-scroll-behavior="smooth"
-      className={`${geistSans.variable} ${geistMono.variable} dark h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} dark antialiased`}
     >
       <head>
         <script
@@ -40,7 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           }}
         />
       </head>
-      <body className="min-h-full flex flex-col bg-[var(--bg-main)] text-[var(--text-primary)]">
+      <body className="min-h-screen flex flex-col bg-[var(--bg-main)] text-[var(--text-primary)]">
         <ToastProvider>
           <AppChrome>{children}</AppChrome>
         </ToastProvider>

@@ -22,7 +22,7 @@ export async function serverGet<T>(path: string): Promise<T> {
     return mockResponse(path, 'GET') as T;
   }
   const jar = await cookies();
-  const base = process.env.NEXT_PUBLIC_API_URL;
+  const base = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
   let res: Response;
   try {
     res = await fetch(`${base}${path}`, {
@@ -45,7 +45,17 @@ export async function serverGet<T>(path: string): Promise<T> {
     err.status = res.status;
     throw err;
   }
-  return res.json() as Promise<T>;
+  const text = await res.text();
+  if (!text) return {} as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    const err = new Error(
+      `Invalid JSON response from ${base}${path}`
+    ) as ServerApiError;
+    err.status = 502;
+    throw err;
+  }
 }
 
 export function isUnauthorized(e: unknown): boolean {

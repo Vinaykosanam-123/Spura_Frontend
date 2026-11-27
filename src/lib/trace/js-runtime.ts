@@ -42,11 +42,17 @@ export function runJavaScript(source: string, stdin: string, trace: boolean): Tr
 
   let code: string;
   try {
-    code = trace ? instrumentJavaScript(source) : source;
+    // Always instrument so fast runs (trace=false) also have infinite-loop step/time guards
+    code = instrumentJavaScript(source);
   } catch (e) {
     const err = e as InstrumentError;
     return { steps: [], stdout: "", error: { message: err.message, line: err.line }, truncated: false };
   }
+
+  const startTimeMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+  let fastSteps = 0;
+  const FAST_MAX_STEPS = MAX_STEPS * 100;
+  const FAST_TIMEOUT_MS = 3500;
 
   // ---- heap encoding (ids are stable across steps for the same object)
   const ids = new WeakMap<object, string>();
@@ -145,6 +151,16 @@ export function runJavaScript(source: string, stdin: string, trace: boolean): Tr
   };
 
   const __T = (line: number, getLocals: () => Record<string, unknown>, getGlobals?: () => Record<string, unknown>) => {
+    if (!trace) {
+      fastSteps++;
+      const nowMs = typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (fastSteps >= FAST_MAX_STEPS || nowMs - startTimeMs >= FAST_TIMEOUT_MS) {
+        const top = stack[stack.length - 1];
+        if (top) top.line = line;
+        throw new StepLimit("timeout");
+      }
+      return;
+    }
     if (steps.length >= MAX_STEPS) throw new StepLimit();
     const top = stack[stack.length - 1];
     top.line = line;
@@ -165,7 +181,7 @@ export function runJavaScript(source: string, stdin: string, trace: boolean): Tr
 
   const __R = (line: number, value: unknown) => {
     const top = stack[stack.length - 1];
-    if (stack.length > 1 && steps.length < MAX_STEPS) {
+    if (trace && stack.length > 1 && steps.length < MAX_STEPS) {
       top.line = line;
       top.ret = { value };
       record(line, "return");
@@ -239,6 +255,12 @@ export function runJavaScript(source: string, stdin: string, trace: boolean): Tr
 
   const fail = (e: unknown) => {
     if (e instanceof StepLimit) {
+      if (e.message === "timeout") {
+        const line = stack[stack.length - 1]?.line || undefined;
+        error = { message: "Time Limit Exceeded: execution stopped (potential infinite loop)", line };
+        truncated = true;
+        return;
+      }
       if (e.message !== "exit") truncated = true;
       return;
     }

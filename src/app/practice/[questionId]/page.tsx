@@ -104,6 +104,8 @@ export default function PracticePage() {
   const [pollTimeout, setPollTimeout] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollCountRef = useRef(0);
+  const mountedRef = useRef(true);
+  const activeQuestionIdRef = useRef(questionId);
   const resultRef = useRef<HTMLDivElement | null>(null);
   const MAX_POLLS = 50;
 
@@ -116,25 +118,49 @@ export default function PracticePage() {
   }, [runResults, submission, analysis]);
 
   useEffect(() => {
+    activeQuestionIdRef.current = questionId;
+    if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+
+    let active = true;
     api.questionDetail(questionId)
       .then((data) => {
+        if (!active) return;
+        setError('');
+        setRunResults([]);
+        setSubmission(null);
+        setAnalysis(null);
+        setRevealedHints(0);
         setQuestion(data.question);
         setSamples(data.samples ?? []);
       })
       .catch((e: unknown) => {
+        if (!active) return;
         if ((e as ApiError)?.status === 401) { router.push('/login'); return; }
         setError(e instanceof Error ? e.message : 'Failed to load question');
       });
     api.bankQuestionDetail(questionId)
       .then((data) => {
+        if (!active) return;
         setHints(data.hints ?? []);
         setTaggedCompanies(data.companies ?? []);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!active) return;
+        setHints([]);
+        setTaggedCompanies([]);
+      });
+    return () => {
+      active = false;
+    };
   }, [questionId, router]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       if (pollRef.current) clearInterval(pollRef.current);
     };
   }, []);
@@ -147,19 +173,22 @@ export default function PracticePage() {
   }, [pollTimeout]);
 
   const handleRun = useCallback(async () => {
+    const reqQuestionId = questionId;
     setError('');
     setRunResults([]);
     setRunning(true);
     try {
-      let data = await api.runQuestion(questionId, { language, sourceCode: code });
+      let data = await api.runQuestion(reqQuestionId, { language, sourceCode: code });
       if ((data.status === 'pending' || data.status === 'running') && data.jobId) {
         const jobId = data.jobId;
         for (let attempt = 0; attempt < 25; attempt++) {
           await new Promise((r) => setTimeout(r, 500));
+          if (!mountedRef.current || activeQuestionIdRef.current !== reqQuestionId) return;
           data = await api.runJob(jobId);
           if (data.status === 'completed' || data.status === 'failed') break;
         }
       }
+      if (!mountedRef.current || activeQuestionIdRef.current !== reqQuestionId) return;
       if (data.status === 'pending' || data.status === 'running') {
         setError('Execution timed out while waiting for the compiler worker. Please ensure the worker is running and try again.');
       } else if (data.status === 'failed' && data.errorMessage) {
@@ -167,21 +196,33 @@ export default function PracticePage() {
       }
       setRunResults((data.results ?? []) as RunResult[]);
     } catch (e: unknown) {
+      if (!mountedRef.current || activeQuestionIdRef.current !== reqQuestionId) return;
       const err = e as ApiError;
       if (err?.status === 401) { router.push('/login'); return; }
-      setError(err?.code === 'QUESTION_UNAVAILABLE' ? 'Question not available (enrollment inactive or expired).' : err.message || 'Run failed');
+      setError(err?.code === 'QUESTION_UNAVAILABLE' ? 'Question not available (enrollment inactive or expired).' : err?.message || 'Run failed');
     } finally {
-      setRunning(false);
+      if (mountedRef.current && activeQuestionIdRef.current === reqQuestionId) {
+        setRunning(false);
+      }
     }
   }, [questionId, language, code, router]);
 
   const handleSubmit = useCallback(async () => {
+    const reqQuestionId = questionId;
     setError('');
     setSubmitting(true);
     setSubmission(null);
+    if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
     try {
-      const key = crypto.randomUUID();
-      const data = await api.submitQuestion(questionId, { language, sourceCode: code }, key);
+      const key =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : `sub-${reqQuestionId}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const data = await api.submitQuestion(reqQuestionId, { language, sourceCode: code }, key);
+      if (!mountedRef.current || activeQuestionIdRef.current !== reqQuestionId) return;
       const sub = data.submission as Submission;
       setSubmission(sub);
 
@@ -189,6 +230,10 @@ export default function PracticePage() {
       pollCountRef.current = 0;
       setPollTimeout(false);
       pollRef.current = setInterval(async () => {
+        if (!mountedRef.current || activeQuestionIdRef.current !== reqQuestionId) {
+          if (pollRef.current) clearInterval(pollRef.current);
+          return;
+        }
         pollCountRef.current += 1;
         if (pollCountRef.current >= MAX_POLLS) {
           setPollTimeout(true);
@@ -196,6 +241,7 @@ export default function PracticePage() {
         }
         try {
           const detail = await api.submissionDetail(sub.id);
+          if (!mountedRef.current || activeQuestionIdRef.current !== reqQuestionId) return;
           const s = detail.submission as Submission;
           setSubmission(s);
           const isTerminal =
@@ -213,12 +259,15 @@ export default function PracticePage() {
         }
       }, 2000);
     } catch (e: unknown) {
+      if (!mountedRef.current || activeQuestionIdRef.current !== reqQuestionId) return;
       const err = e as ApiError;
       if (err?.status === 401) { router.push('/login'); return; }
       if (err?.code === 'VALIDATION_ERROR') setError('Idempotency-Key header is required.');
       else setError(err?.message || 'Submit failed');
     } finally {
-      setSubmitting(false);
+      if (mountedRef.current && activeQuestionIdRef.current === reqQuestionId) {
+        setSubmitting(false);
+      }
     }
   }, [questionId, language, code, router]);
 
@@ -281,19 +330,19 @@ export default function PracticePage() {
   return (
     <main className="w-full max-w-[1500px] mx-auto px-4 sm:px-6 py-6">
       <div className="mb-5">
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-4">
           <h1 className="text-2xl font-semibold text-stone-900 dark:text-stone-50">{questionTitle}</h1>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
-              href={`/coding?title=${encodeURIComponent(questionTitle)}&lang=${encodeURIComponent(language)}`}
-              className="px-3.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 hover:bg-amber-500 hover:text-black text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              href={`/coding?problem=${encodeURIComponent(((question.slug as string) || questionId))}&title=${encodeURIComponent(questionTitle)}&lang=${encodeURIComponent(language)}&tab=diagram`}
+              className="px-3.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-600 dark:text-amber-400 hover:bg-amber-500 hover:text-stone-950 text-xs font-semibold flex items-center gap-1.5 transition-colors"
             >
               <span>⚡</span>
               <span>Open Diagram Visualizer</span>
             </Link>
-            <a href="/my/curriculum" className="shrink-0 text-sm text-stone-500 hover:text-stone-900 dark:hover:text-white">
+            <Link href="/my/curriculum" className="shrink-0 text-sm text-stone-500 hover:text-stone-900 dark:hover:text-white">
               Back to curriculum
-            </a>
+            </Link>
           </div>
         </div>
         <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -330,7 +379,7 @@ export default function PracticePage() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(360px,5fr)_minmax(0,7fr)] items-start">
-        <div className="space-y-4 min-w-0">
+        <div className="space-y-4 min-w-0 lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto lg:pr-1">
           <div className="card-calm rounded-2xl p-5">
             <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-50 mb-2">Problem Statement</h2>
             {statement ? (

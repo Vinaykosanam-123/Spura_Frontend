@@ -31,18 +31,20 @@ export default function AdminCommercePage() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [ordRes, invRes, refRes, notifRes] = await Promise.all([
+      const [ordRes, invRes, refRes, notifRes] = await Promise.allSettled([
         api.adminOrders(),
         api.adminInvoices(),
         api.adminRefunds(),
         api.adminNotifications({ limit: 20 }),
       ]);
-      setOrders(ordRes.orders ?? []);
-      setInvoices(invRes.invoices ?? []);
-      setRefunds(refRes.refunds ?? []);
-      setNotifications(notifRes.notifications ?? []);
-    } catch (e: unknown) {
-      setError(apiErr(e));
+      if (ordRes.status === 'fulfilled') setOrders(ordRes.value.orders ?? []);
+      if (invRes.status === 'fulfilled') setInvoices(invRes.value.invoices ?? []);
+      if (refRes.status === 'fulfilled') setRefunds(refRes.value.refunds ?? []);
+      if (notifRes.status === 'fulfilled') setNotifications(notifRes.value.notifications ?? []);
+      const firstRejected = [ordRes, invRes, refRes, notifRes].find((r) => r.status === 'rejected');
+      if (firstRejected && firstRejected.status === 'rejected') {
+        setError(apiErr(firstRejected.reason));
+      }
     } finally {
       setLoading(false);
     }
@@ -50,7 +52,7 @@ export default function AdminCommercePage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
+    Promise.allSettled([
       api.adminOrders(),
       api.adminInvoices(),
       api.adminRefunds(),
@@ -58,13 +60,14 @@ export default function AdminCommercePage() {
     ])
       .then(([ordRes, invRes, refRes, notifRes]) => {
         if (!active) return;
-        setOrders(ordRes.orders ?? []);
-        setInvoices(invRes.invoices ?? []);
-        setRefunds(refRes.refunds ?? []);
-        setNotifications(notifRes.notifications ?? []);
-      })
-      .catch((e: unknown) => {
-        if (active) setError(apiErr(e));
+        if (ordRes.status === 'fulfilled') setOrders(ordRes.value.orders ?? []);
+        if (invRes.status === 'fulfilled') setInvoices(invRes.value.invoices ?? []);
+        if (refRes.status === 'fulfilled') setRefunds(refRes.value.refunds ?? []);
+        if (notifRes.status === 'fulfilled') setNotifications(notifRes.value.notifications ?? []);
+        const firstRejected = [ordRes, invRes, refRes, notifRes].find((r) => r.status === 'rejected');
+        if (firstRejected && firstRejected.status === 'rejected') {
+          setError(apiErr(firstRejected.reason));
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -78,16 +81,27 @@ export default function AdminCommercePage() {
     e.preventDefault();
     setError('');
     setOk('');
+    const cleanOrderId = orderId.trim();
+    const cleanReason = reason.trim();
+    if (!cleanOrderId || !cleanReason) {
+      setError('Order ID and refund reason are required.');
+      return;
+    }
+    const payload: { reason: string; amountMinor?: number; revokeEnrollment?: boolean } = {
+      reason: cleanReason,
+      revokeEnrollment: revokeEnrollment === 'true',
+    };
+    if (amountMinor.trim()) {
+      const parsed = Number(amountMinor.trim());
+      if (!Number.isInteger(parsed) || parsed <= 0) {
+        setError('Partial refund amount must be a positive integer in minor units.');
+        return;
+      }
+      payload.amountMinor = parsed;
+    }
     setBusy(true);
     try {
-      const payload: { reason: string; amountMinor?: number; revokeEnrollment?: boolean } = {
-        reason,
-        revokeEnrollment: revokeEnrollment === 'true',
-      };
-      if (amountMinor.trim()) {
-        payload.amountMinor = parseInt(amountMinor, 10);
-      }
-      const { refund } = await api.createRefund(orderId.trim(), payload);
+      const { refund } = await api.createRefund(encodeURIComponent(cleanOrderId), payload);
       setOk(`Refund initiated: ${refund.id} (${refund.status})`);
       setOrderId('');
       setAmountMinor('');
@@ -104,7 +118,7 @@ export default function AdminCommercePage() {
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-8">
         <div>
           <Link href="/admin" className="text-sm text-stone-500 hover:text-stone-900 dark:hover:text-white">
-            ← Studio
+            ← Admin Console
           </Link>
           <h1 className="mt-2 text-3xl font-bold text-stone-900 dark:text-stone-100">
             Commerce, Refunds & System Events

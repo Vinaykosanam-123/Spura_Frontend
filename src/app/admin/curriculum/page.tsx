@@ -76,7 +76,7 @@ export default function AdminCurriculum() {
     <Guard requireAdmin>
       <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
         <Link href="/admin" className="text-sm text-stone-500 hover:text-stone-900 dark:hover:text-white">
-          ← Studio
+          ← Admin Console
         </Link>
         <h1 className="mt-2 text-3xl font-bold text-stone-900 dark:text-stone-100 mb-6">Curriculum</h1>
         <div className="mb-6 max-w-md">
@@ -139,7 +139,7 @@ export default function AdminCurriculum() {
             </AdminForm>
           </div>
 
-          <section className="card-calm rounded-2xl p-6 h-fit">
+          <section className="card-calm rounded-2xl p-6 h-fit lg:sticky lg:top-20">
             <div className="flex items-center justify-between mb-3">
               <h2 className="font-semibold text-stone-900 dark:text-stone-100">
                 Curriculum tree (click item to select ID)
