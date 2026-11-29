@@ -40,10 +40,28 @@ export default async function RecordingsPage({
 
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
-      <h1 className="text-3xl font-bold text-stone-900 dark:text-stone-100 mb-2">Recordings</h1>
-      <p className="text-stone-600 dark:text-stone-400 mb-6">
-        Past live classes, available until your access expires.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <h1 className="text-3xl font-bold text-stone-900 dark:text-stone-100 mb-1">Recordings</h1>
+          <p className="text-stone-600 dark:text-stone-400">
+            Past live classes, available until your access expires.
+          </p>
+        </div>
+        <div className="flex items-center gap-1.5 rounded-xl border border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] p-1">
+          <Link
+            href="/my/live"
+            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-white/5"
+          >
+            Upcoming Live
+          </Link>
+          <Link
+            href="/my/recordings"
+            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-stone-950"
+          >
+            1080p Recordings
+          </Link>
+        </div>
+      </div>
       {recordings.length === 0 ? (
         <Empty title="No recordings yet" hint="Recordings appear after a live class ends and the recording is published." />
       ) : (

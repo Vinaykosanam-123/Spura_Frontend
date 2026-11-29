@@ -9,26 +9,19 @@ import SpuraLogo from '@/components/SpuraLogo';
 import { api } from '@/lib/api';
 import type { User } from '@/lib/types';
 
-const STUDENT_PREFIXES = ['/my', '/practice', '/bank', '/contests'];
+const STUDENT_PREFIXES = ['/my', '/practice', '/bank', '/contests', '/visualize'];
 
 function isStudentPath(path: string): boolean {
   return STUDENT_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
 }
 
 const TABS = [
-  { href: '/my', label: 'Dashboard', match: ['/my'] },
-  { href: '/my/courses', label: 'My Courses', match: ['/my/courses', '/my/curriculum', '/my/lessons', '/my/questions'] },
-  { href: '/my/live', label: 'Live Classes', match: ['/my/live'] },
-  { href: '/my/recordings', label: 'Recordings', match: ['/my/recordings'] },
-  { href: '/practice', label: 'Practice', match: ['/practice', '/bank'] },
-  { href: '/visualize', label: 'Visualizers', match: ['/visualize'] },
-  { href: '/contests', label: 'Contests', match: ['/contests'] },
-  { href: '/my/progress', label: 'Progress', match: ['/my/progress'] },
-  { href: '/my/announcements', label: 'Announcements', match: ['/my/announcements'] },
-  { href: '/my/notifications', label: 'Notifications', match: ['/my/notifications'] },
-  { href: '/my/orders', label: 'Orders & Billing', match: ['/my/orders'] },
-  { href: '/my/feedback', label: 'Feedback', match: ['/my/feedback'] },
-  { href: '/my/settings', label: 'Settings', match: ['/my/settings'] },
+  { href: '/my', label: 'Dashboard', match: ['/my', '/my/progress', '/my/notifications', '/my/announcements'] },
+  { href: '/my/courses', label: 'My Classroom', match: ['/my/courses', '/my/curriculum', '/my/lessons', '/my/questions'] },
+  { href: '/my/live', label: 'Live & Recordings', match: ['/my/live', '/my/recordings'] },
+  { href: '/bank', label: 'Practice & 450+ Sheet', match: ['/practice', '/bank', '/contests'] },
+  { href: '/visualize', label: 'DSA Visualizers', match: ['/visualize'] },
+  { href: '/my/settings', label: 'Account & Billing', match: ['/my/settings', '/my/orders', '/my/feedback'] },
 ] as const;
 
 function getRoleBadge(roles?: string[]): string {
@@ -67,9 +60,12 @@ function StudentShell({
         : 'text-stone-600 dark:text-slate-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-200/60 dark:hover:bg-white/5'
     }`;
   const isActive = (t: (typeof TABS)[number]) =>
-    t.match.some((m) =>
-      m === '/my' ? pathname === '/my' : pathname === m || pathname.startsWith(`${m}/`),
-    );
+    t.href === '/my'
+      ? pathname === '/my' ||
+        pathname.startsWith('/my/progress') ||
+        pathname.startsWith('/my/notifications') ||
+        pathname.startsWith('/my/announcements')
+      : t.match.some((m) => pathname === m || pathname.startsWith(`${m}/`));
 
   const isAdmin = Boolean(user?.roles?.includes('admin'));
   const isStaff =

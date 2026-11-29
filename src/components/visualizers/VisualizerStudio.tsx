@@ -58,8 +58,10 @@ function VisualizerStage({ slug }: { slug: VisualizerSlug }) {
 
 export default function VisualizerStudio({
   initialSlug = 'sorting',
+  embedded = false,
 }: {
   initialSlug?: VisualizerSlug;
+  embedded?: boolean;
 }) {
   const [activeSlug, setActiveSlug] = useState<VisualizerSlug>(initialSlug);
   const [prevInitialSlug, setPrevInitialSlug] = useState<VisualizerSlug>(initialSlug);
@@ -78,44 +80,46 @@ export default function VisualizerStudio({
 
   const selectVisualizer = (slug: VisualizerSlug) => {
     setActiveSlug(slug);
-    if (typeof window !== 'undefined') {
+    if (!embedded && typeof window !== 'undefined') {
       const url = `/visualize?tab=${slug}`;
       window.history.replaceState(null, '', url);
     }
   };
 
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
+    <div className={embedded ? 'w-full' : 'mx-auto w-full max-w-6xl px-4 py-8 sm:px-6'}>
       {/* Unified Studio Header */}
-      <div className="flex flex-col gap-4 border-b border-white/10 pb-6 md:flex-row md:items-end md:justify-between">
-        <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-amber-400">
-            Interactive DSA Visualizers · {VISUALIZERS.length} Live Labs
+      {!embedded && (
+        <div className="flex flex-col gap-4 border-b border-white/10 pb-6 md:flex-row md:items-end md:justify-between">
+          <div>
+            <div className="inline-flex items-center gap-2 rounded-full border border-amber-500/30 bg-amber-500/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-amber-400">
+              Interactive DSA Visualizers · {VISUALIZERS.length} Live Labs
+            </div>
+            <h1 className="mt-2.5 text-[28px] font-bold tracking-tight text-stone-900 dark:text-white sm:text-[34px]">
+              Algorithm &amp; Data Structure Studio
+            </h1>
+            <p className="mt-1 max-w-2xl text-[14px] text-stone-600 dark:text-slate-400">
+              Switch across all {VISUALIZERS.length} visualizers right here—Sorting, Stacks, Linked Lists, BST, Graphs,
+              Heaps, AVL Rotations, Tries, Recursion, DP Tables, and Hashing—step-by-step on one screen.
+            </p>
           </div>
-          <h1 className="mt-2.5 text-[28px] font-bold tracking-tight text-stone-900 dark:text-white sm:text-[34px]">
-            Algorithm &amp; Data Structure Studio
-          </h1>
-          <p className="mt-1 max-w-2xl text-[14px] text-stone-600 dark:text-slate-400">
-            Switch across all {VISUALIZERS.length} visualizers right here—Sorting, Stacks, Linked Lists, BST, Graphs,
-            Heaps, AVL Rotations, Tries, Recursion, DP Tables, and Hashing—step-by-step on one screen.
-          </p>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/coding"
-            className="inline-flex h-9 items-center rounded-xl border border-amber-500/30 bg-amber-500/15 px-3.5 text-[13px] font-semibold text-amber-600 dark:text-amber-300 transition-colors hover:bg-amber-500 hover:text-stone-950"
-          >
-            Open Code Compiler →
-          </Link>
-          <Link
-            href="/bank"
-            className="inline-flex h-9 items-center rounded-xl border border-white/10 bg-[#0F1319] px-3.5 text-[13px] font-medium text-slate-200 transition-colors hover:border-amber-500/40 hover:text-amber-500 dark:hover:text-white"
-          >
-            450+ Sheet
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/coding"
+              className="inline-flex h-9 items-center rounded-xl border border-amber-500/30 bg-amber-500/15 px-3.5 text-[13px] font-semibold text-amber-600 dark:text-amber-300 transition-colors hover:bg-amber-500 hover:text-stone-950"
+            >
+              Open Code Compiler →
+            </Link>
+            <Link
+              href="/bank"
+              className="inline-flex h-9 items-center rounded-xl border border-white/10 bg-[#0F1319] px-3.5 text-[13px] font-medium text-slate-200 transition-colors hover:border-amber-500/40 hover:text-amber-500 dark:hover:text-white"
+            >
+              450+ Sheet
+            </Link>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Category Filter Row */}
       <div className="mt-5 flex flex-wrap items-center gap-2" role="group" aria-label="Filter visualizers by category">
@@ -226,6 +230,6 @@ export default function VisualizerStudio({
 
         <VisualizerStage key={activeMeta.slug} slug={activeMeta.slug} />
       </section>
-    </main>
+    </div>
   );
 }

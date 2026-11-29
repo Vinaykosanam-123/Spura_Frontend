@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, type ApiError } from '@/lib/api';
 import type { User } from '@/lib/types';
@@ -148,13 +149,35 @@ export default function AccountSettingsPage() {
 
   return (
     <main className="mx-auto w-full max-w-2xl px-4 sm:px-6 py-10 space-y-8">
-      <div>
-        <h1 className="text-[28px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">
-          Account settings
-        </h1>
-        <p className="mt-1 text-[15px] text-stone-600 dark:text-stone-400">
-          {user.email} · Roles: {(user.roles ?? []).map((r) => (r === 'mentor' ? 'instructor' : r)).join(', ') || 'student'}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-[28px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">
+            Account settings
+          </h1>
+          <p className="mt-1 text-[15px] text-stone-600 dark:text-stone-400">
+            {user.email} · Roles: {(user.roles ?? []).map((r) => (r === 'mentor' ? 'instructor' : r)).join(', ') || 'student'}
+          </p>
+        </div>
+        <div className="flex items-center gap-1 rounded-xl border border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] p-1">
+          <Link
+            href="/my/settings"
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-stone-950"
+          >
+            Settings
+          </Link>
+          <Link
+            href="/my/orders"
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-white/5"
+          >
+            Orders &amp; Billing
+          </Link>
+          <Link
+            href="/my/feedback"
+            className="px-3 py-1.5 rounded-lg text-xs font-semibold text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-white/5"
+          >
+            Feedback
+          </Link>
+        </div>
       </div>
 
       {/* Profile section */}

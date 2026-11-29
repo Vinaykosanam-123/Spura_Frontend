@@ -1,5 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, type ApiError } from '@/lib/api';
 import type { LiveClass } from '@/lib/types';
@@ -65,8 +66,26 @@ export default function LivePage() {
 
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
-      <h1 className="text-3xl font-bold text-stone-900 dark:text-stone-100 mb-2">Live classes</h1>
-      <p className="text-stone-600 dark:text-stone-400 mb-6">Upcoming sessions for your batches.</p>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div>
+          <h1 className="text-3xl font-bold text-stone-900 dark:text-stone-100 mb-1">Live classes</h1>
+          <p className="text-stone-600 dark:text-stone-400">Upcoming sessions for your batches.</p>
+        </div>
+        <div className="flex items-center gap-1.5 rounded-xl border border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] p-1">
+          <Link
+            href="/my/live"
+            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-amber-500 text-stone-950"
+          >
+            Upcoming Live
+          </Link>
+          <Link
+            href="/my/recordings"
+            className="px-3.5 py-1.5 rounded-lg text-xs font-semibold text-stone-600 dark:text-slate-300 hover:bg-stone-100 dark:hover:bg-white/5"
+          >
+            1080p Recordings
+          </Link>
+        </div>
+      </div>
 
       {error && (
         <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl text-red-700 dark:text-red-400" role="alert">

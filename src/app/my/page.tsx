@@ -9,11 +9,12 @@ import type {
   Progress,
   User,
 } from '@/lib/types';
-import { formatDate, formatDateTime, formatDuration } from '@/lib/format';
+import { formatDate, formatDuration } from '@/lib/format';
 import Empty from '@/components/Empty';
 import ProgressBar from '@/components/ProgressBar';
 import ActivityCalendar from '@/components/ActivityCalendar';
 import StreakBadge from '@/components/StreakBadge';
+import StudentDashboardWorkspace from '@/components/StudentDashboardWorkspace';
 
 async function load() {
   const [{ user }] = await Promise.all([
@@ -47,7 +48,7 @@ async function load() {
     serverGet<{ live: LiveClass[] }>('/api/v1/me/live/upcoming').catch(() => ({
       live: [] as LiveClass[],
     })),
-    serverGet<{ submissions: SubmissionRow[] }>('/api/v1/me/submissions?limit=5').catch(() => ({
+    serverGet<{ submissions: SubmissionRow[] }>('/api/v1/me/submissions?limit=50').catch(() => ({
       submissions: [] as SubmissionRow[],
     })),
   ]);
@@ -223,101 +224,15 @@ export default async function Dashboard() {
             )}
           </section>
 
-          {/* Secondary — glanceable, not competing */}
-          <div className="mt-6 grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <section className="card-calm rounded-2xl p-6" aria-label="Up next queue">
-              <div className="flex items-baseline justify-between">
-                <h2 className="text-[16px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">Up next</h2>
-                <Link href="/my/curriculum" className="text-[13px] font-medium text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white">Full curriculum →</Link>
-              </div>
-              {queue.length <= 1 ? (
-                <p className="mt-3 text-sm text-stone-500 dark:text-stone-400">Nothing else queued — finish today&apos;s session first.</p>
-              ) : (
-                <ul className="mt-4 divide-y divide-stone-100 dark:divide-stone-800">
-                  {queue.slice(1, 5).map((l) => (
-                    <li key={l.id} className="py-3 flex items-center justify-between gap-3 first:pt-0 last:pb-0">
-                      <div className="min-w-0">
-                        <p className="text-[14px] font-medium text-stone-900 dark:text-stone-100 truncate">{l.title}</p>
-                        <p className="text-[13px] text-stone-500 dark:text-stone-400 truncate">{l.course} · {formatDuration(l.durationSeconds ?? 900)}</p>
-                      </div>
-                      <Link href={`/my/lessons/${l.id}`} className="shrink-0 text-[13px] font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white border border-stone-200 dark:border-stone-800 rounded-xl px-3 py-1.5">
-                        Start
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            <section className="card-calm rounded-2xl p-6" aria-label="Announcements">
-              <div className="flex items-baseline justify-between">
-                <h2 className="text-[16px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">Announcements</h2>
-                <Link href="/my/announcements" className="text-[13px] font-medium text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white">View all →</Link>
-              </div>
-              <ul className="mt-4 space-y-2.5">
-                {(announcements ?? []).slice(0, 3).map((a: Announcement) => (
-                  <li key={a.id} className="flex items-start justify-between gap-3">
-                    <p className="text-[14px] text-stone-700 dark:text-stone-300 leading-snug line-clamp-2">{a.title}</p>
-                    <span className="shrink-0 text-[12px] text-stone-400">{formatDate(a.publishedAt)}</span>
-                  </li>
-                ))}
-                {(announcements ?? []).length === 0 && (
-                  <p className="text-sm text-stone-500 dark:text-stone-400">No announcements yet.</p>
-                )}
-              </ul>
-            </section>
-          </div>
+          {/* Secondary — Interactive Bead Trajectory Graph, Inline Visualizer Studio & Live Notifications */}
+          <StudentDashboardWorkspace
+            curriculum={curriculum ?? []}
+            progress={progress ?? []}
+            announcements={announcements ?? []}
+            live={live ?? []}
+            submissions={submissions ?? []}
+          />
         </>
-      )}
-
-      {(live ?? []).length > 0 && (
-        <section className="card-calm mt-6 rounded-2xl p-6" aria-label="Upcoming live classes">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-[16px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">Upcoming live classes</h2>
-            <Link href="/my/live" className="text-[13px] font-medium text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-white">All live classes →</Link>
-          </div>
-          <ul className="mt-4 divide-y divide-stone-100 dark:divide-stone-800">
-            {(live ?? []).slice(0, 3).map((c) => (
-              <li key={c.id} className="py-3 flex items-center justify-between gap-3 first:pt-0 last:pb-0">
-                <div className="min-w-0">
-                  <p className="text-[14px] font-medium text-stone-900 dark:text-stone-100 truncate">{c.title}</p>
-                  <p className="text-[13px] text-stone-500 dark:text-stone-400 truncate">
-                    {c.batchName ?? c.courseTitle} · {formatDateTime(c.scheduledAt)}
-                  </p>
-                </div>
-                <Link
-                  href="/my/live"
-                  className="shrink-0 text-[13px] font-medium text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white border border-stone-200 dark:border-stone-800 rounded-xl px-3 py-1.5"
-                >
-                  Open
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {(submissions ?? []).length > 0 && (
-        <section className="card-calm mt-6 rounded-2xl p-6" aria-label="Recent submissions">
-          <h2 className="text-[16px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">Recent submissions</h2>
-          <ul className="mt-4 divide-y divide-stone-100 dark:divide-stone-800">
-            {(submissions ?? []).slice(0, 5).map((s) => (
-              <li key={s.id} className="py-3 flex items-center justify-between gap-3 first:pt-0 last:pb-0">
-                <div className="min-w-0">
-                  <p className="text-[14px] font-medium text-stone-900 dark:text-stone-100 truncate">
-                    {s.questionTitle ?? s.questionSlug ?? 'Submission'}
-                  </p>
-                  <p className="text-[13px] text-stone-500 dark:text-stone-400">
-                    {s.language} · {formatDate(s.createdAt)}
-                  </p>
-                </div>
-                <span className="shrink-0 text-[12px] font-semibold px-2.5 py-1 rounded-full bg-stone-200/70 dark:bg-stone-800 text-stone-600 dark:text-stone-300">
-                  {s.verdict === 'accepted' ? '✓ accepted' : s.verdict ? `✗ ${s.verdict}` : `… ${s.status}`}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
       )}
       </div>
 
