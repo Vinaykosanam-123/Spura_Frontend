@@ -106,6 +106,12 @@ export default function ContestDetailPage() {
       </div>
       {meta && <p className="mt-1 text-[13px] text-stone-500 dark:text-stone-400 capitalize">{meta}</p>}
 
+      {error && (
+        <div role="alert" className="mt-4 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">
+          {error}
+        </div>
+      )}
+
       {state === 'live' && !joined && (
         <button
           onClick={join}

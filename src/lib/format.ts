@@ -48,9 +48,10 @@ export function courseDurationLabel(c: {
 }
 
 export function formatDuration(totalSeconds: number | null | undefined): string {
-  if (totalSeconds == null) return '—';
-  const m = Math.floor(totalSeconds / 60);
-  const s = totalSeconds % 60;
+  if (totalSeconds == null || !Number.isFinite(totalSeconds) || totalSeconds < 0) return '—';
+  const whole = Math.round(totalSeconds);
+  const m = Math.floor(whole / 60);
+  const s = whole % 60;
   if (m === 0) return `${s}s`;
   return `${m}m${s > 0 ? ` ${s}s` : ''}`;
 }

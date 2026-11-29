@@ -8,15 +8,94 @@ import { executeAndTrace } from "@/lib/trace/runner";
 import type { TraceResult, TraceStep } from "@/lib/trace/types";
 import { recordActivity } from "@/lib/activity";
 import {
+  buildRecursionTree,
   extractArraysWithPointers,
   extractLinkedLists,
   extractBinaryTrees,
   extractStacks,
+  type RecursionTreeNode,
 } from "@/lib/trace/diagram-parser";
 import { LinkedListDiagram } from "@/components/diagrams/LinkedListDiagram";
 import { ArrayPointersDiagram } from "@/components/diagrams/ArrayPointersDiagram";
 import { BinaryTreeDiagram } from "@/components/diagrams/BinaryTreeDiagram";
 import { StackQueueDiagram } from "@/components/diagrams/StackQueueDiagram";
+
+function getDraftKey(probId: string, lang: EditorLanguage): string {
+  return `spura_code_draft:${probId}:${lang}`;
+}
+
+function getSavedDraftOrTemplate(prob: Problem, lang: EditorLanguage): string {
+  if (typeof window !== "undefined") {
+    try {
+      const saved = window.localStorage.getItem(getDraftKey(prob.id, lang));
+      if (saved && saved.trim().length > 0) return saved;
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+  return prob.templates[lang];
+}
+
+function saveCodeDraft(prob: Problem, lang: EditorLanguage, nextCode: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const key = getDraftKey(prob.id, lang);
+    if (!nextCode || nextCode === prob.templates[lang]) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, nextCode);
+    }
+  } catch {
+    // Ignore storage write errors
+  }
+}
+
+function renderRecursionNode(node: RecursionTreeNode): React.ReactNode {
+  const statusColor =
+    node.status === "active"
+      ? "var(--brand-primary)"
+      : node.status === "returned"
+      ? "var(--accent-emerald)"
+      : "var(--accent-amber)";
+  return (
+    <div
+      key={node.id}
+      style={{
+        marginLeft: node.depth > 1 ? "1rem" : 0,
+        marginTop: "0.4rem",
+        paddingLeft: node.depth > 1 ? "0.65rem" : 0,
+        borderLeft: node.depth > 1 ? "2px solid var(--border-subtle)" : "none",
+      }}
+    >
+      <div
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: "0.45rem",
+          padding: "4px 10px",
+          borderRadius: "6px",
+          backgroundColor: "var(--bg-surface)",
+          border: `1px solid ${statusColor}`,
+          fontSize: "0.76rem",
+          fontFamily: "var(--font-mono), monospace",
+        }}
+      >
+        <span style={{ fontWeight: 700, color: statusColor }}>
+          {node.name}
+          {node.args}
+        </span>
+        {node.returnValue !== undefined && (
+          <span style={{ color: "var(--accent-emerald)", fontWeight: 700 }}>
+            → {node.returnValue}
+          </span>
+        )}
+      </div>
+      {node.children.length > 0 && (
+        <div>{node.children.map((child) => renderRecursionNode(child))}</div>
+      )}
+    </div>
+  );
+}
 
 type EditorLanguage = "python" | "javascript" | "cpp" | "java";
 
@@ -248,10 +327,13 @@ function CodingWorkspace({
         defaultStdin: samples[0]?.stdin ?? prob.defaultStdin,
       };
       setProblemsList((prev) => prev.map((item) => (item.slug === hydrated.slug || item.id === hydrated.id ? hydrated : item)));
-      setSelectedProblem((curr) => (curr.slug === hydrated.slug || curr.id === hydrated.id ? hydrated : curr));
-      if (hydrated.defaultStdin) {
-        setStdin((prevStdin) => (prevStdin ? prevStdin : hydrated.defaultStdin));
-      }
+      setSelectedProblem((curr) => {
+        const isMatch = curr.slug === hydrated.slug || curr.id === hydrated.id;
+        if (isMatch && hydrated.defaultStdin) {
+          setStdin((prevStdin) => (prevStdin ? prevStdin : hydrated.defaultStdin));
+        }
+        return isMatch ? hydrated : curr;
+      });
     } catch {
       // Keep local fallback
     }
@@ -355,7 +437,7 @@ function CodingWorkspace({
   // When problem changes
   const handleProblemChange = (prob: Problem) => {
     setSelectedProblem(prob);
-    setCode(prob.templates[language]);
+    setCode(getSavedDraftOrTemplate(prob, language));
     setStdin(prob.defaultStdin);
     setTraceResult(null);
     setDiagramNotice("");
@@ -374,7 +456,7 @@ function CodingWorkspace({
   // When language changes
   const handleLanguageChange = (lang: EditorLanguage) => {
     setLanguage(lang);
-    setCode(selectedProblem.templates[lang]);
+    setCode(getSavedDraftOrTemplate(selectedProblem, lang));
     setTraceResult(null);
     setDiagramNotice("");
     setCurrentStepIndex(0);
@@ -679,6 +761,10 @@ function CodingWorkspace({
   const arrays = currentStep ? extractArraysWithPointers(currentStep, heap) : [];
   const trees = currentStep ? extractBinaryTrees(currentStep, heap) : [];
   const stacks = currentStep ? extractStacks(currentStep, heap) : [];
+  const recursionRoot =
+    traceResult?.steps && traceResult.steps.length > 0
+      ? buildRecursionTree(traceResult.steps, currentStepIndex)
+      : null;
 
   return (
     <div className="responsive-coding-shell">
@@ -1262,6 +1348,32 @@ function CodingWorkspace({
                       <ArrayPointersDiagram arrays={arrays} />
                     )}
 
+                    {/* Live Recursion Call Tree when recursive calls exist */}
+                    {recursionRoot && recursionRoot.children.length > 0 && (
+                      <div
+                        style={{
+                          padding: "1rem",
+                          borderRadius: "var(--radius-md)",
+                          backgroundColor: "var(--bg-code)",
+                          border: "1px solid var(--border-subtle)",
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontSize: "0.74rem",
+                            fontWeight: 700,
+                            textTransform: "uppercase",
+                            letterSpacing: "0.05em",
+                            color: "var(--brand-primary)",
+                            marginBottom: "0.4rem",
+                          }}
+                        >
+                          Live Recursion Call Tree
+                        </div>
+                        {renderRecursionNode(recursionRoot)}
+                      </div>
+                    )}
+
                     {/* Helpful status when rewound to definition lines before allocation */}
                     {linkedLists.length === 0 &&
                       trees.length === 0 &&
@@ -1618,7 +1730,10 @@ function CodingWorkspace({
               </select>
 
               <button
-                onClick={() => setCode(selectedProblem.templates[language])}
+                onClick={() => {
+                  saveCodeDraft(selectedProblem, language, "");
+                  setCode(selectedProblem.templates[language]);
+                }}
                 title="Reset starter template"
                 style={{
                   backgroundColor: "transparent",
@@ -1700,7 +1815,11 @@ function CodingWorkspace({
               language={language === "cpp" ? "cpp" : language === "javascript" ? "javascript" : language === "java" ? "java" : "python"}
               theme={isDarkTheme ? "vs-dark" : "light"}
               value={code}
-              onChange={(val) => setCode(val || "")}
+              onChange={(val) => {
+                const next = val || "";
+                setCode(next);
+                saveCodeDraft(selectedProblem, language, next);
+              }}
               onMount={handleEditorDidMount}
               options={{
                 fontSize: 14,

@@ -104,6 +104,12 @@ export default function MockRunPage() {
         </div>
       </div>
 
+      {error && (
+        <div role="alert" className="mt-4 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 p-3 text-sm text-red-700 dark:text-red-300">
+          {error}
+        </div>
+      )}
+
       {!live && (
         <div className="card-calm mt-6 rounded-2xl p-6 text-center">
           <p className="text-[13px] font-medium uppercase tracking-wide text-stone-500 dark:text-stone-400">Final score</p>

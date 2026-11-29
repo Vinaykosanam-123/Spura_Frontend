@@ -62,10 +62,15 @@ export default function LoginPage() {
         typeof window !== 'undefined'
           ? new URLSearchParams(window.location.search).get('next')
           : null;
-      const destination =
-        nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
-          ? nextParam
-          : '/my';
+      const isSafeInternalPath = (p: string | null): p is string => {
+        if (!p || !p.startsWith('/') || p.startsWith('//') || p.startsWith('/\\')) return false;
+        try {
+          return new URL(p, window.location.origin).origin === window.location.origin;
+        } catch {
+          return false;
+        }
+      };
+      const destination = isSafeInternalPath(nextParam) ? nextParam : '/my';
       r.push(destination);
       r.refresh();
     } catch (e: unknown) {
@@ -79,8 +84,13 @@ export default function LoginPage() {
     e.preventDefault();
     setResetMsg('');
     setResetErr('');
+    const targetEmail = (resetEmail || email).trim().toLowerCase();
+    if (!EMAIL_RE.test(targetEmail)) {
+      setResetErr('Please enter a valid email address.');
+      return;
+    }
     try {
-      const res = await api.requestPasswordReset(resetEmail || email);
+      const res = await api.requestPasswordReset(targetEmail);
       setResetMsg(res.message);
     } catch (e: unknown) {
       setResetErr(e instanceof Error ? e.message : 'Reset request failed.');
@@ -91,9 +101,14 @@ export default function LoginPage() {
     e.preventDefault();
     setResetMsg('');
     setResetErr('');
+    const targetEmail = (resetEmail || email).trim().toLowerCase();
+    if (!EMAIL_RE.test(targetEmail) || !resetToken.trim() || resetNewPw.length < 8) {
+      setResetErr('Please enter your email, reset token, and a password of at least 8 characters.');
+      return;
+    }
     try {
       const res = await api.confirmPasswordReset({
-        email: resetEmail || email,
+        email: targetEmail,
         token: resetToken.trim(),
         password: resetNewPw,
       });

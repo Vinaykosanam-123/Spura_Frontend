@@ -37,8 +37,19 @@ export default function LivePage() {
     load();
   }, [load]);
 
+  const isSafeHttpUrl = (raw?: string | null): raw is string => {
+    if (!raw) return false;
+    try {
+      const u = new URL(raw);
+      return u.protocol === 'http:' || u.protocol === 'https:';
+    } catch {
+      return false;
+    }
+  };
+
   const join = async (c: LiveClass) => {
-    if (c.meetingUrl) window.open(c.meetingUrl, '_blank', 'noopener');
+    if (!isSafeHttpUrl(c.meetingUrl)) return;
+    window.open(c.meetingUrl, '_blank', 'noopener,noreferrer');
     if (fired[c.id]) return;
     setFired((f) => ({ ...f, [c.id]: true }));
     try {
@@ -94,13 +105,13 @@ export default function LivePage() {
                 </div>
                 <button
                   onClick={() => join(c)}
-                  disabled={!c.meetingUrl && fired[c.id]}
+                  disabled={!isSafeHttpUrl(c.meetingUrl)}
                   className="h-10 px-5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-semibold text-sm disabled:opacity-50 transition-colors"
                 >
                   {fired[c.id] ? 'Joined' : 'Join'}
                 </button>
               </div>
-              {!c.meetingUrl && (
+              {!isSafeHttpUrl(c.meetingUrl) && (
                 <p className="mt-2 text-xs text-stone-500">Meeting link not published yet.</p>
               )}
               {msg[c.id] && (

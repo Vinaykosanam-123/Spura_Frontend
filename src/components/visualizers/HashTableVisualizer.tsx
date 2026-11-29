@@ -159,7 +159,8 @@ export default function HashTableVisualizer() {
   const totalItems = current.buckets.reduce((s, c) => s + c.length, 0);
 
   const execute = (nextOp: Op) => {
-    const val = Number(input);
+    const trimmed = input.trim();
+    const val = trimmed === '' ? NaN : Number(trimmed);
     if (!Number.isInteger(val) || val < 0 || val > 999) {
       setError('Enter a whole number between 0 and 999.');
       return;

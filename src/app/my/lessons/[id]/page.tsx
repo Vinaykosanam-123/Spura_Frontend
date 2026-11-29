@@ -322,7 +322,8 @@ export default function LessonPage() {
 
       {embedVideoUrl && (
         <section className="mt-8 card-calm rounded-2xl overflow-hidden border border-stone-200 dark:border-white/10" aria-label="Lesson video">
-          {embedVideoUrl.includes('youtube.com/embed/') || embedVideoUrl.includes('player.vimeo.com/video/') ? (
+          {/^https:\/\/(www\.)?youtube\.com\/embed\/[A-Za-z0-9_-]+/.test(embedVideoUrl) ||
+          /^https:\/\/player\.vimeo\.com\/video\/\d+/.test(embedVideoUrl) ? (
             <div className="aspect-video w-full bg-black">
               <iframe
                 src={embedVideoUrl}
@@ -332,7 +333,7 @@ export default function LessonPage() {
                 allowFullScreen
               />
             </div>
-          ) : embedVideoUrl.startsWith('http') ? (
+          ) : /^https?:\/\//i.test(embedVideoUrl) ? (
             <div className="p-5 flex items-center justify-between gap-4">
               <div>
                 <p className="text-sm font-semibold text-stone-900 dark:text-stone-100">Lecture Video Resource</p>

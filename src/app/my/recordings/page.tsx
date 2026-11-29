@@ -34,8 +34,9 @@ export default async function RecordingsPage({
     );
   }
 
-  const totalPages = Math.ceil(recordings.length / PAGE_SIZE);
-  const paginated = recordings.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const totalPages = Math.max(1, Math.ceil(recordings.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginated = recordings.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
 
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
