@@ -4,7 +4,10 @@ import type { NextRequest } from 'next/server';
 const SESSION_COOKIE = 'learnandlearn_session';
 
 export async function proxy(req: NextRequest) {
-  if (process.env.NEXT_PUBLIC_DEV_BYPASS === 'true') {
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    process.env.NEXT_PUBLIC_DEV_BYPASS === 'true'
+  ) {
     return NextResponse.next();
   }
 
@@ -24,7 +27,12 @@ export async function proxy(req: NextRequest) {
   }
 
   // Validate session token against backend /api/v1/auth/me
-  const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
+  const apiBase = (
+    process.env.API_INTERNAL_URL ||
+    process.env.API_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    'http://localhost:4000'
+  ).replace(/\/+$/, '');
   try {
     const meRes = await fetch(`${apiBase}/api/v1/auth/me`, {
       headers: { Cookie: `${SESSION_COOKIE}=${session}` },

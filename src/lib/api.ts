@@ -2,6 +2,7 @@
 // Sends HTTP-only session cookie via credentials: 'include' and parses standard ErrorEnvelope.
 
 import type {
+  AdminAnalyticsOverview,
   Announcement,
   Batch,
   BatchInstructor,
@@ -339,19 +340,31 @@ export const api = {
       }),
     }),
   getOrder: (orderId: string) =>
-    req<{ order: PaymentOrder }>(`/api/v1/payments/orders/${orderId}`),
+    req<{ order: PaymentOrder }>(`/api/v1/payments/orders/${encodeURIComponent(orderId)}`),
   myOrders: () => req<{ orders: PaymentOrder[] }>('/api/v1/me/orders'),
   checkoutOrder: (orderId: string) =>
-    req<CheckoutSession>(`/api/v1/payments/orders/${orderId}/checkout`, {
+    req<CheckoutSession>(`/api/v1/payments/orders/${encodeURIComponent(orderId)}/checkout`, {
       method: 'POST',
     }),
+  verifyOrderPayment: (
+    orderId: string,
+    data: {
+      razorpayOrderId: string;
+      razorpayPaymentId: string;
+      razorpaySignature: string;
+    },
+  ) =>
+    req<{ outcome: unknown }>(`/api/v1/payments/orders/${encodeURIComponent(orderId)}/verify`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
   sandboxCompleteOrder: (orderId: string) =>
-    req<{ outcome: unknown }>(`/api/v1/payments/orders/${orderId}/sandbox-complete`, {
+    req<{ outcome: unknown }>(`/api/v1/payments/orders/${encodeURIComponent(orderId)}/sandbox-complete`, {
       method: 'POST',
     }),
   myInvoices: () => req<{ invoices: Invoice[] }>('/api/v1/me/invoices'),
   myInvoiceDetail: (invoiceId: string) =>
-    req<{ invoice: Invoice }>(`/api/v1/me/invoices/${invoiceId}`),
+    req<{ invoice: Invoice }>(`/api/v1/me/invoices/${encodeURIComponent(invoiceId)}`),
   myRefunds: () => req<{ refunds: Refund[] }>('/api/v1/me/refunds'),
 
   // ── Notifications ──
@@ -398,7 +411,21 @@ export const api = {
     );
   },
 
-  // ── Admin: Users & RBAC ──
+  // ── Admin: Analytics, Users & RBAC ──
+  adminAnalyticsOverview: (params?: {
+    batchId?: string;
+    q?: string;
+    limit?: number;
+  }) => {
+    const sp = new URLSearchParams();
+    if (params?.batchId) sp.set('batchId', params.batchId);
+    if (params?.q) sp.set('q', params.q);
+    if (params?.limit) sp.set('limit', String(params.limit));
+    const qs = sp.toString();
+    return req<AdminAnalyticsOverview>(
+      `/api/v1/admin/analytics/overview${qs ? `?${qs}` : ''}`,
+    );
+  },
   adminUsers: (params?: {
     q?: string;
     role?: string;
@@ -902,7 +929,7 @@ export const api = {
         sourceUrl: string | null;
         askedAt: string | null;
       }>;
-    }>(`/api/v1/me/bank/companies/${slug}/oa${qs ? `?${qs}` : ''}`);
+    }>(`/api/v1/me/bank/companies/${encodeURIComponent(slug)}/oa${qs ? `?${qs}` : ''}`);
   },
   bankCompanyPractice: (
     slug: string,
@@ -927,7 +954,7 @@ export const api = {
         hintCount: number;
         companies: Array<{ slug: string; name: string; frequency: number }>;
       }>;
-    }>(`/api/v1/me/bank/companies/${slug}/practice${qs ? `?${qs}` : ''}`);
+    }>(`/api/v1/me/bank/companies/${encodeURIComponent(slug)}/practice${qs ? `?${qs}` : ''}`);
   },
   bankTop: (difficulty?: string, limit = 30) =>
     req<{
@@ -940,7 +967,7 @@ export const api = {
         companyCount: number;
       }>;
     }>(
-      `/api/v1/me/bank/top?limit=${limit}${difficulty ? `&difficulty=${difficulty}` : ''}`,
+      `/api/v1/me/bank/top?limit=${limit}${difficulty ? `&difficulty=${encodeURIComponent(difficulty)}` : ''}`,
     ),
   bankQuestions: (
     params: {
@@ -996,7 +1023,7 @@ export const api = {
         recency: string;
         notes: string | null;
       }>;
-    }>(`/api/v1/me/bank/questions/${id}`),
+    }>(`/api/v1/me/bank/questions/${encodeURIComponent(id)}`),
 
   // ── Mocks, Contests & Feedback ──
   createMock: (data: {

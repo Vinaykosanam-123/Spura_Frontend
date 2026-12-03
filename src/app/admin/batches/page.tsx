@@ -7,6 +7,18 @@ import { formatDate, formatPrice } from '@/lib/format';
 import Guard from '@/components/Guard';
 import { AdminForm, Field, apiErr, inputCls } from '@/components/AdminForm';
 
+function defaultLocalDateTimeOffset(daysOffset: number, hour = 10, minute = 0): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  d.setHours(hour, minute, 0, 0);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${day}T${hh}:${mm}`;
+}
+
 export default function AdminBatches() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -14,8 +26,8 @@ export default function AdminBatches() {
   const [courseId, setCourseId] = useState('');
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
-  const [startAt, setStartAt] = useState('2026-10-01T04:30');
-  const [endAt, setEndAt] = useState('2027-01-31T12:30');
+  const [startAt, setStartAt] = useState(() => defaultLocalDateTimeOffset(7, 19, 0));
+  const [endAt, setEndAt] = useState(() => defaultLocalDateTimeOffset(97, 21, 0));
   const [capacity, setCapacity] = useState('50');
   const [tuitionMinor, setTuitionMinor] = useState('0');
   const [error, setError] = useState('');

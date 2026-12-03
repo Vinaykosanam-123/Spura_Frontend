@@ -33,7 +33,11 @@ export default function Guard({
         const status = (e as { status?: number })?.status;
         if (status === 401) {
           setState('login');
-          r.push('/login');
+          const nextPath =
+            typeof window !== 'undefined'
+              ? `${window.location.pathname}${window.location.search}`
+              : '/my';
+          r.push(`/login?next=${encodeURIComponent(nextPath)}`);
         } else if (status === 403) {
           setState('denied');
         } else {

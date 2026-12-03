@@ -546,7 +546,11 @@ function SiteHeader({ user, authChecked }: { user: User | null; authChecked: boo
   );
 }
 
-function SiteFooter() {
+function SiteFooter({ user }: { user: User | null }) {
+  const roles = user?.roles ?? [];
+  const isAdmin = roles.includes('admin');
+  const isInstructor = isAdmin || roles.includes('mentor') || roles.includes('instructor');
+
   return (
     <footer className="border-t border-stone-200 dark:border-stone-800/80 bg-stone-100 dark:bg-[#080B11] py-12 text-stone-600 dark:text-stone-400">
       <div className="max-w-6xl mx-auto px-4 sm:px-6">
@@ -606,30 +610,45 @@ function SiteFooter() {
           </div>
           <div>
             <h4 className="text-xs font-bold uppercase tracking-wider text-stone-800 dark:text-stone-300 mb-3">
-              Studio &amp; Admin
+              Support &amp; Policies
             </h4>
             <div className="flex flex-col gap-2 text-xs">
-              <Link href="/studio" className="text-amber-700 dark:text-amber-400 hover:text-amber-600 dark:hover:text-amber-300 font-semibold">
-                Course Studio (Instructor Access) →
+              <Link href="/contact" className="hover:text-stone-950 dark:hover:text-white">
+                Contact &amp; Support
               </Link>
-              <Link href="/admin" className="hover:text-stone-950 dark:hover:text-white">
-                Admin Console →
+              <Link href="/refund-policy" className="hover:text-stone-950 dark:hover:text-white">
+                Refund &amp; Cancellation Policy
               </Link>
-              <span className="text-stone-500">Student Support: info@spura.io</span>
+              <a href="mailto:info@spura.io" className="text-stone-500 hover:text-stone-900 dark:hover:text-white">
+                info@spura.io
+              </a>
+              {isInstructor && (
+                <Link href="/studio" className="text-amber-700 dark:text-amber-400 hover:text-amber-600 dark:hover:text-amber-300 font-semibold">
+                  Course Studio →
+                </Link>
+              )}
+              {isAdmin && (
+                <Link href="/admin" className="hover:text-stone-950 dark:hover:text-white font-semibold">
+                  Admin Console →
+                </Link>
+              )}
             </div>
           </div>
         </div>
         <div className="pt-6 border-t border-stone-200 dark:border-stone-800/80 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-stone-500">
           <p>© 2026 SPURA. All rights reserved. Crafted for engineers.</p>
-          <div className="flex gap-4">
-            <Link href="/#batch-2" className="hover:text-stone-900 dark:hover:text-stone-300">
+          <div className="flex flex-wrap gap-4">
+            <Link href="/privacy" className="hover:text-stone-900 dark:hover:text-stone-300">
               Privacy Policy
             </Link>
-            <Link href="/#batch-2" className="hover:text-stone-900 dark:hover:text-stone-300">
+            <Link href="/terms" className="hover:text-stone-900 dark:hover:text-stone-300">
               Terms of Service
             </Link>
-            <Link href="/#batch-2" className="hover:text-stone-900 dark:hover:text-stone-300">
+            <Link href="/refund-policy" className="hover:text-stone-900 dark:hover:text-stone-300">
               Refund Policy
+            </Link>
+            <Link href="/contact" className="hover:text-stone-900 dark:hover:text-stone-300">
+              Contact Us
             </Link>
           </div>
         </div>
@@ -682,7 +701,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
       <div className="flex-1 flex flex-col">{children}</div>
       {!pathname.startsWith('/coding') &&
         !pathname.startsWith('/admin') &&
-        !pathname.startsWith('/studio') && <SiteFooter />}
+        !pathname.startsWith('/studio') && <SiteFooter user={user} />}
     </>
   );
 }

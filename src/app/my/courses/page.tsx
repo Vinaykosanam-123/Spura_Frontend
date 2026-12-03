@@ -96,7 +96,7 @@ export default async function CoursesPage() {
                   </div>
                 )}
                 <Link
-                  href="/my/curriculum"
+                  href={`/my/curriculum?enrollmentId=${encodeURIComponent(e.id)}`}
                   className="mt-5 inline-flex h-10 items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 px-5 text-sm text-stone-950 font-semibold transition-colors"
                 >
                   Continue →

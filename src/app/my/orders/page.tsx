@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, type ApiError } from '@/lib/api';
+import { submitPayuCheckoutForm } from '@/lib/payu';
+import { launchRazorpayModal } from '@/lib/razorpay';
 import type { CheckoutSession, Invoice, PaymentOrder, Refund } from '@/lib/types';
 import { formatDateTime, formatPrice } from '@/lib/format';
 import Empty from '@/components/Empty';
@@ -28,7 +30,9 @@ export default function OrdersAndBillingPage() {
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
   const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
+  const [payuPhone, setPayuPhone] = useState('');
   const checkoutReqSeq = useRef(0);
   const invoiceReqSeq = useRef(0);
 
@@ -57,6 +61,26 @@ export default function OrdersAndBillingPage() {
         setRefunds(refRes.refunds ?? []);
         if (typeof window !== 'undefined') {
           const params = new URLSearchParams(window.location.search);
+          const payuStatus = params.get('payuStatus');
+          if (payuStatus) {
+            params.delete('payuStatus');
+            params.delete('orderId');
+            const cleanedQuery = params.toString();
+            window.history.replaceState(
+              {},
+              '',
+              `${window.location.pathname}${cleanedQuery ? `?${cleanedQuery}` : ''}`
+            );
+            if (payuStatus === 'success') {
+              setSuccessMsg('PayU payment confirmed! Your cohort enrollment and tax invoice are now active.');
+            } else if (payuStatus === 'processing') {
+              setSuccessMsg('PayU payment received and is finalizing. Refresh in a few seconds if state is still pending.');
+            } else if (payuStatus === 'invalid_signature') {
+              setError('PayU payment signature verification failed. If money was debited, please contact info@spura.io.');
+            } else {
+              setError('Your PayU payment attempt was cancelled or did not succeed. You can retry checkout below.');
+            }
+          }
           const sandboxOrder = params.get('sandboxOrder');
           if (sandboxOrder) {
             params.delete('sandboxOrder');
@@ -103,12 +127,33 @@ export default function OrdersAndBillingPage() {
 
   const handleCheckout = async (orderId: string) => {
     setError('');
+    setSuccessMsg('');
     const seq = ++checkoutReqSeq.current;
     try {
       const session = await api.checkoutOrder(orderId);
       if (seq === checkoutReqSeq.current) {
         setActiveOrderId(orderId);
         setCheckoutInfo(session);
+        if (session.provider === 'payu' && session.formFields && session.checkoutUrl) {
+          const existingDigits = (session.formFields.phone ?? '').replace(/[^0-9]/g, '');
+          if (existingDigits.length >= 10) {
+            submitPayuCheckoutForm(session.checkoutUrl, session.formFields);
+            return;
+          }
+        }
+        if (session.provider === 'razorpay' && session.keyId) {
+          await launchRazorpayModal({
+            orderId,
+            session,
+            onVerified: async () => {
+              setCheckoutInfo(null);
+              setActiveOrderId(null);
+              setSuccessMsg('Payment verified! Your enrollment & tax invoice are now active.');
+              await loadAll().catch(() => {});
+            },
+            onError: (msg) => setError(msg),
+          });
+        }
       }
     } catch (e: unknown) {
       if (seq === checkoutReqSeq.current) {
@@ -177,6 +222,21 @@ export default function OrdersAndBillingPage() {
         </div>
       )}
 
+      {successMsg && (
+        <div
+          className="mt-6 p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 text-sm text-emerald-800 dark:text-emerald-200 flex items-center justify-between gap-3"
+          role="status"
+        >
+          <span>{successMsg}</span>
+          <Link
+            href="/my/curriculum"
+            className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-semibold"
+          >
+            Go to Classroom →
+          </Link>
+        </div>
+      )}
+
       {checkoutInfo && (
         <section
           className="mt-6 card-calm rounded-2xl p-5 border-l-4 border-l-amber-500"
@@ -202,6 +262,70 @@ export default function OrdersAndBillingPage() {
                   className="mt-3 inline-flex h-9 items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-4 text-xs font-semibold text-stone-950 transition-colors disabled:opacity-50"
                 >
                   {busyOrderId === activeOrderId ? 'Completing payment…' : 'Complete Sandbox Payment ✓'}
+                </button>
+              ) : checkoutInfo.provider === 'payu' &&
+                checkoutInfo.formFields &&
+                checkoutInfo.checkoutUrl ? (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const existingDigits = (checkoutInfo.formFields?.phone ?? '').replace(
+                      /[^0-9]/g,
+                      ''
+                    );
+                    const inputDigits = payuPhone.replace(/[^0-9]/g, '');
+                    const finalDigits =
+                      existingDigits.length >= 10 ? existingDigits.slice(-10) : inputDigits.slice(-10);
+                    if (finalDigits.length < 10) {
+                      setError('Please enter your 10-digit mobile number to proceed to PayU.');
+                      return;
+                    }
+                    if (existingDigits.length < 10) {
+                      api.updateProfile({ phone: `+91${finalDigits}` }).catch(() => {});
+                    }
+                    submitPayuCheckoutForm(checkoutInfo.checkoutUrl!, {
+                      ...checkoutInfo.formFields!,
+                      phone: finalDigits,
+                    });
+                  }}
+                  className="mt-3 flex flex-wrap items-center gap-2"
+                >
+                  {(checkoutInfo.formFields.phone ?? '').replace(/[^0-9]/g, '').length < 10 && (
+                    <input
+                      type="tel"
+                      required
+                      placeholder="10-digit mobile (for UPI)"
+                      value={payuPhone}
+                      onChange={(e) => setPayuPhone(e.target.value)}
+                      className="h-9 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] text-xs text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  )}
+                  <button
+                    type="submit"
+                    className="inline-flex h-9 items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-4 text-xs font-semibold text-stone-950 transition-colors"
+                  >
+                    Pay securely with PayU →
+                  </button>
+                </form>
+              ) : checkoutInfo.provider === 'razorpay' && checkoutInfo.keyId && activeOrderId ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    launchRazorpayModal({
+                      orderId: activeOrderId,
+                      session: checkoutInfo,
+                      onVerified: async () => {
+                        setCheckoutInfo(null);
+                        setActiveOrderId(null);
+                        setSuccessMsg('Payment verified! Your enrollment & tax invoice are now active.');
+                        await loadAll().catch(() => {});
+                      },
+                      onError: (msg) => setError(msg),
+                    })
+                  }
+                  className="mt-3 inline-flex h-9 items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-4 text-xs font-semibold text-stone-950 transition-colors"
+                >
+                  Pay securely with Razorpay →
                 </button>
               ) : isSafeHttpUrl(checkoutInfo.checkoutUrl) ? (
                 <a

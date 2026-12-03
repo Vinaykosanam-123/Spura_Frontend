@@ -17,12 +17,20 @@ export async function getViewer(): Promise<User | null> {
 
 /** Server-side GET to the API, forwarding the session cookie. No-store (auth data). */
 export async function serverGet<T>(path: string): Promise<T> {
-  if (process.env.NEXT_PUBLIC_DEV_BYPASS === 'true') {
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    process.env.NEXT_PUBLIC_DEV_BYPASS === 'true'
+  ) {
     const { mockResponse } = await import('./mock');
     return mockResponse(path, 'GET') as T;
   }
   const jar = await cookies();
-  const base = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
+  const base = (
+    process.env.API_INTERNAL_URL ||
+    process.env.API_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    'http://localhost:4000'
+  ).replace(/\/+$/, '');
   let res: Response;
   try {
     res = await fetch(`${base}${path}`, {

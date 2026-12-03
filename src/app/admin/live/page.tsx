@@ -7,6 +7,17 @@ import { formatDateTime } from '@/lib/format';
 import Guard from '@/components/Guard';
 import { AdminForm, Field, apiErr, inputCls } from '@/components/AdminForm';
 
+function defaultLocalDateTimeOffset(hoursFromNow: number): string {
+  const d = new Date(Date.now() + hoursFromNow * 3_600_000);
+  d.setMinutes(0, 0, 0);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${y}-${m}-${day}T${hh}:${mm}`;
+}
+
 export default function AdminLive() {
   const [batches, setBatches] = useState<Batch[]>([]);
   const [batchId, setBatchId] = useState('');
@@ -14,8 +25,8 @@ export default function AdminLive() {
   const [title, setTitle] = useState('');
   const [provider, setProvider] = useState('zoho');
   const [meetingUrl, setMeetingUrl] = useState('');
-  const [scheduledAt, setScheduledAt] = useState('2026-09-20T10:00');
-  const [endsAt, setEndsAt] = useState('2026-09-20T11:00');
+  const [scheduledAt, setScheduledAt] = useState(() => defaultLocalDateTimeOffset(24));
+  const [endsAt, setEndsAt] = useState(() => defaultLocalDateTimeOffset(25));
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
   const [busy, setBusy] = useState(false);

@@ -9,6 +9,73 @@ const MAX_CODE_CHARS = 100_000;
 const MAX_STDIN_CHARS = 50_000;
 const COMPILE_TIMEOUT_MS = 8000;
 const RUN_TIMEOUT_MS = 4000;
+const MEMORY_LIMIT_KB = 262_144; // 256 MB
+
+// Per-IP sliding-window rate limiter (15 executions / 60s)
+const RATE_WINDOW_MS = 60_000;
+const MAX_REQUESTS_PER_WINDOW = 15;
+const ipBuckets = new Map<string, number[]>();
+
+// Process-wide concurrency cap to protect the Next.js container from OOM
+const MAX_CONCURRENT_COMPILES = 2;
+const MAX_QUEUE_WAITERS = 6;
+let activeCompiles = 0;
+const waitQueue: Array<(acquired: boolean) => void> = [];
+
+function checkRateLimit(ip: string): boolean {
+  const now = Date.now();
+  // Periodic pruning when map grows
+  if (ipBuckets.size > 500) {
+    for (const [k, timestamps] of ipBuckets.entries()) {
+      const fresh = timestamps.filter((t) => now - t < RATE_WINDOW_MS);
+      if (fresh.length === 0) ipBuckets.delete(k);
+      else ipBuckets.set(k, fresh);
+    }
+  }
+  const prev = ipBuckets.get(ip) ?? [];
+  const recent = prev.filter((t) => now - t < RATE_WINDOW_MS);
+  if (recent.length >= MAX_REQUESTS_PER_WINDOW) {
+    ipBuckets.set(ip, recent);
+    return false;
+  }
+  recent.push(now);
+  ipBuckets.set(ip, recent);
+  return true;
+}
+
+function acquireCompileSlot(timeoutMs = 3000): Promise<boolean> {
+  if (activeCompiles < MAX_CONCURRENT_COMPILES) {
+    activeCompiles += 1;
+    return Promise.resolve(true);
+  }
+  if (waitQueue.length >= MAX_QUEUE_WAITERS) {
+    return Promise.resolve(false);
+  }
+  return new Promise((resolve) => {
+    let settled = false;
+    const grant = (ok: boolean) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(ok);
+    };
+    const timer = setTimeout(() => {
+      const idx = waitQueue.indexOf(grant);
+      if (idx >= 0) waitQueue.splice(idx, 1);
+      grant(false);
+    }, timeoutMs);
+    waitQueue.push(grant);
+  });
+}
+
+function releaseCompileSlot(): void {
+  const next = waitQueue.shift();
+  if (next) {
+    next(true);
+    return;
+  }
+  activeCompiles = Math.max(0, activeCompiles - 1);
+}
 
 function extractCompilerErrorLine(stderr: string, filename: string): number | undefined {
   const escaped = filename.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -18,16 +85,55 @@ function extractCompilerErrorLine(stderr: string, filename: string): number | un
   return Number.isInteger(line) && line > 0 ? line : undefined;
 }
 
+function wrapWithPosixUlimits(
+  realCmd: string,
+  realArgs: string[],
+  timeoutMs: number,
+  applyVirtualMemLimit: boolean
+): { cmd: string; args: string[] } {
+  const cpuSeconds = Math.max(1, Math.ceil(timeoutMs / 1000) + 1);
+  const fileBlocks512 = Math.ceil((10 * 1024 * 1024) / 512); // 10 MB max file write
+  const limits = [
+    `ulimit -t ${cpuSeconds} 2>/dev/null || true`,
+    `ulimit -f ${fileBlocks512} 2>/dev/null || true`,
+    `ulimit -n 64 2>/dev/null || true`,
+    `ulimit -c 0 2>/dev/null || true`,
+  ];
+  if (process.platform === "linux") {
+    limits.push(`ulimit -u 64 2>/dev/null || true`);
+    if (applyVirtualMemLimit) {
+      limits.push(`ulimit -v ${MEMORY_LIMIT_KB} 2>/dev/null || true`);
+    }
+  }
+  limits.push(`exec "$@"`);
+  return {
+    cmd: "/bin/sh",
+    args: ["-c", limits.join("; "), "--", realCmd, ...realArgs],
+  };
+}
+
+function killProcessGroup(pid: number | undefined): void {
+  if (!pid) return;
+  try {
+    process.kill(-pid, "SIGKILL");
+  } catch {
+    // Ignore if already exited
+  }
+}
+
 function runProcess(
-  cmd: string,
-  args: string[],
+  rawCmd: string,
+  rawArgs: string[],
   cwd: string,
   stdin: string,
-  timeoutMs: number
+  timeoutMs: number,
+  applyVirtualMemLimit = false
 ): Promise<{ stdout: string; stderr: string; exitCode: number | null; timedOut: boolean }> {
   return new Promise((resolve) => {
-    const child = spawn(cmd, args, {
+    const { cmd, args } = wrapWithPosixUlimits(rawCmd, rawArgs, timeoutMs, applyVirtualMemLimit);
+    const child = spawn(/*turbopackIgnore: true*/ cmd, args, {
       cwd,
+      detached: true,
       stdio: ["pipe", "pipe", "pipe"],
       env: {
         NODE_ENV: process.env.NODE_ENV ?? "production",
@@ -46,6 +152,7 @@ function runProcess(
 
     const timer = setTimeout(() => {
       timedOut = true;
+      killProcessGroup(child.pid);
       child.kill("SIGKILL");
     }, timeoutMs);
 
@@ -54,6 +161,9 @@ function runProcess(
         const slice = chunk.subarray(0, MAX_OUTPUT_BYTES - stdoutBytes);
         stdoutChunks.push(slice);
         stdoutBytes += slice.byteLength;
+      } else {
+        killProcessGroup(child.pid);
+        child.kill("SIGKILL");
       }
     });
 
@@ -71,6 +181,7 @@ function runProcess(
 
     child.on("error", (err) => {
       clearTimeout(timer);
+      killProcessGroup(child.pid);
       const stdout = Buffer.concat(stdoutChunks).toString("utf8");
       const stderr = Buffer.concat(stderrChunks).toString("utf8");
       resolve({ stdout, stderr: stderr || err.message, exitCode: 1, timedOut });
@@ -78,6 +189,7 @@ function runProcess(
 
     child.on("close", (code) => {
       clearTimeout(timer);
+      killProcessGroup(child.pid);
       const stdout = Buffer.concat(stdoutChunks).toString("utf8");
       const stderr = Buffer.concat(stderrChunks).toString("utf8");
       resolve({ stdout, stderr, exitCode: code, timedOut });
@@ -95,7 +207,23 @@ function runProcess(
 }
 
 export async function POST(req: Request) {
+  const ip =
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-real-ip")?.trim() ||
+    "local";
+
+  if (!checkRateLimit(ip)) {
+    return NextResponse.json(
+      {
+        stdout: "",
+        error: { message: "Rate limit exceeded (max 15 runs per minute). Please wait a moment." },
+      },
+      { status: 429 }
+    );
+  }
+
   let workDir: string | null = null;
+  let slotAcquired = false;
   try {
     const rawBody = await req.json().catch(() => null);
     if (!rawBody || typeof rawBody !== "object") {
@@ -127,6 +255,17 @@ export async function POST(req: Request) {
       );
     }
 
+    slotAcquired = await acquireCompileSlot();
+    if (!slotAcquired) {
+      return NextResponse.json(
+        {
+          stdout: "",
+          error: { message: "Compiler server is busy right now. Please retry in a few seconds." },
+        },
+        { status: 429 }
+      );
+    }
+
     workDir = await mkdtemp(path.join(tmpdir(), "spura-compile-"));
 
     if (language === "cpp") {
@@ -139,7 +278,8 @@ export async function POST(req: Request) {
         ["-O2", "-std=c++20", srcFile, "-o", binFile],
         workDir,
         "",
-        COMPILE_TIMEOUT_MS
+        COMPILE_TIMEOUT_MS,
+        false
       );
       if (compileRes.timedOut) {
         return NextResponse.json({
@@ -158,7 +298,7 @@ export async function POST(req: Request) {
         });
       }
 
-      const execRes = await runProcess(binFile, [], workDir, stdin, RUN_TIMEOUT_MS);
+      const execRes = await runProcess(binFile, [], workDir, stdin, RUN_TIMEOUT_MS, true);
       if (execRes.timedOut) {
         return NextResponse.json({
           stdout: execRes.stdout,
@@ -177,16 +317,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ stdout: execRes.stdout, error: null });
     }
 
-    // Java
+    // Java (JVM allocates large virtual address space on Linux, so use -Xmx256m instead of ulimit -v)
     const srcFile = path.join(workDir, "Main.java");
     await writeFile(srcFile, code, "utf8");
 
     const compileRes = await runProcess(
       "javac",
-      ["-encoding", "UTF-8", srcFile],
+      ["-J-Xms32m", "-J-Xmx256m", "-encoding", "UTF-8", srcFile],
       workDir,
       "",
-      COMPILE_TIMEOUT_MS
+      COMPILE_TIMEOUT_MS,
+      false
     );
     if (compileRes.timedOut) {
       return NextResponse.json({
@@ -207,10 +348,11 @@ export async function POST(req: Request) {
 
     const execRes = await runProcess(
       "java",
-      ["-Xmx256m", "-cp", workDir, "Main"],
+      ["-Xms16m", "-Xmx256m", "-XX:+ExitOnOutOfMemoryError", "-cp", workDir, "Main"],
       workDir,
       stdin,
-      RUN_TIMEOUT_MS
+      RUN_TIMEOUT_MS,
+      false
     );
     if (execRes.timedOut) {
       return NextResponse.json({
@@ -237,6 +379,9 @@ export async function POST(req: Request) {
       { status: 500 }
     );
   } finally {
+    if (slotAcquired) {
+      releaseCompileSlot();
+    }
     if (workDir) {
       await rm(workDir, { recursive: true, force: true }).catch(() => {});
     }

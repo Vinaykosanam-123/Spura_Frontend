@@ -5,20 +5,32 @@ import type { CurriculumEntry } from '@/lib/types';
 import { formatDuration } from '@/lib/format';
 import Empty from '@/components/Empty';
 
-export default async function CurriculumPage() {
+export default async function CurriculumPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ enrollmentId?: string }>;
+}) {
+  const sp = searchParams ? await searchParams : {};
+  const focusEnrollmentId = sp?.enrollmentId ?? '';
   let curriculum: CurriculumEntry[];
   try {
     ({ curriculum } = await serverGet<{ curriculum: CurriculumEntry[] }>(
       '/api/v1/me/curriculum'
     ));
   } catch (e) {
-    if (isUnauthorized(e)) redirect('/login');
+    if (isUnauthorized(e)) redirect('/login?next=%2Fmy%2Fcurriculum');
     return (
       <main className="max-w-xl mx-auto px-4 sm:px-6 py-24 text-center">
         <h1 className="text-[24px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">Curriculum is temporarily unavailable</h1>
         <p className="mt-2 text-[15px] text-stone-600 dark:text-stone-400">Could not reach the SPURA API server. Please ensure the backend service is running.</p>
         <Link href="/my/curriculum" className="mt-6 inline-flex h-11 items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-5 text-sm text-stone-950 font-semibold transition-colors">Retry</Link>
       </main>
+    );
+  }
+
+  if (focusEnrollmentId && curriculum.length > 1) {
+    curriculum = [...curriculum].sort((a, b) =>
+      a.enrollmentId === focusEnrollmentId ? -1 : b.enrollmentId === focusEnrollmentId ? 1 : 0
     );
   }
 

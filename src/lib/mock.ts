@@ -135,8 +135,56 @@ export function mockResponse(path: string, method: string, body?: BodyInit | nul
   if (p.endsWith('/admin/refunds')) return { refunds: [] };
   if (p.endsWith('/admin/notifications')) return { notifications: [] };
   if (p.endsWith('/admin/feedback')) return { feedback: [{ id: 'f1', category: 'bug', status: 'open', message: 'Editor lags on mobile', createdAt: iso(-1 * D), email: 'a@b.com', fullName: 'A B' }] };
+  if (p.endsWith('/admin/analytics/overview')) {
+    return {
+      kpis: {
+        totalUsers: 12,
+        activeEnrollments: 8,
+        activeStudents: 8,
+        openBatches: 1,
+        publishedCourses: 2,
+        paidOrdersCount: 8,
+        grossRevenueMinor: 1999200,
+        refundedMinor: 0,
+        netRevenueMinor: 1999200,
+        currency: 'INR',
+        totalSubmissions: 64,
+        acceptedSubmissions: 41,
+        completedLessonRows: 29,
+        openFeedbackCount: 1,
+      },
+      batches: [{ id: batch.id, code: batch.code, name: batch.name, status: 'open', courseTitle: courses[0].title, activeStudents: 8, capacity: batch.capacity }],
+      dailyActivity: [],
+      students: [
+        {
+          enrollmentId: enrollment.id,
+          userId: user.id,
+          fullName: user.fullName,
+          email: user.email,
+          enrollmentState: 'active',
+          activatedAt: enrollment.activatedAt,
+          accessExpiresAt: enrollment.accessExpiresAt,
+          batchId: batch.id,
+          batchCode: batch.code,
+          batchName: batch.name,
+          courseId: courses[0].id,
+          courseTitle: courses[0].title,
+          totalLessons: 4,
+          completedLessons: 1,
+          lessonCompletionPct: 25,
+          problemsSolved: 3,
+          totalSubmissions: 5,
+          liveAttended: 1,
+          totalClasses: 1,
+          lastActiveAt: iso(-1 * H),
+        },
+      ],
+    };
+  }
   if (p.match(/\/admin\/courses\/[^/]+\/curriculum$/)) return { course: { id: 'c1', slug: 'dsa', title: courses[0].title }, modules: curriculum[0].modules };
   return {};
 }
 
-export const DEV_BYPASS = process.env.NEXT_PUBLIC_DEV_BYPASS === 'true';
+export const DEV_BYPASS =
+  process.env.NODE_ENV !== 'production' &&
+  process.env.NEXT_PUBLIC_DEV_BYPASS === 'true';

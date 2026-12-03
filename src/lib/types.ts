@@ -331,6 +331,11 @@ export interface CheckoutSession {
   amountMinor: number;
   currency: string;
   checkoutUrl?: string | null;
+  customerEmail?: string;
+  customerName?: string;
+  customerPhone?: string | null;
+  description?: string;
+  formFields?: Record<string, string>;
   options?: Record<string, unknown>;
 }
 
@@ -398,4 +403,67 @@ export interface FeedbackItem {
   updatedAt?: string;
   email?: string;
   fullName?: string;
+}
+
+export interface AdminAnalyticsKpis {
+  totalUsers: number;
+  activeEnrollments: number;
+  activeStudents: number;
+  openBatches: number;
+  publishedCourses: number;
+  paidOrdersCount: number;
+  grossRevenueMinor: number;
+  refundedMinor: number;
+  netRevenueMinor: number;
+  currency: string;
+  totalSubmissions: number;
+  acceptedSubmissions: number;
+  completedLessonRows: number;
+  openFeedbackCount: number;
+}
+
+export interface AdminDailyActivityPoint {
+  date: string;
+  lessonsCompleted: number;
+  submissions: number;
+  acceptedSolves: number;
+  newEnrollments: number;
+}
+
+export interface AdminStudentProgressRow {
+  enrollmentId: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  enrollmentState: string;
+  activatedAt: string | null;
+  accessExpiresAt: string;
+  batchId: string;
+  batchCode: string;
+  batchName: string;
+  courseId: string;
+  courseTitle: string;
+  totalLessons: number;
+  completedLessons: number;
+  lessonCompletionPct: number;
+  problemsSolved: number;
+  totalSubmissions: number;
+  liveAttended: number;
+  totalClasses: number;
+  lastActiveAt: string | null;
+}
+
+export interface AdminAnalyticsOverview {
+  kpis: AdminAnalyticsKpis;
+  batches: Array<{
+    id: string;
+    code: string;
+    name: string;
+    status: string;
+    courseTitle: string;
+    activeStudents: number;
+    capacity: number;
+  }>;
+  dailyActivity: AdminDailyActivityPoint[];
+  students: AdminStudentProgressRow[];
 }

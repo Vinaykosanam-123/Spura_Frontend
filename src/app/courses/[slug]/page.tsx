@@ -7,14 +7,22 @@ import { courseDurationLabel } from '@/lib/format';
 export const revalidate = 60;
 
 async function getCourse(slug: string): Promise<CourseDetail | null> {
-  const base = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
-  if (process.env.NEXT_PUBLIC_DEV_BYPASS === 'true') {
+  const base = (
+    process.env.API_INTERNAL_URL ||
+    process.env.API_URL ||
+    process.env.NEXT_PUBLIC_API_URL ||
+    'http://localhost:4000'
+  ).replace(/\/+$/, '');
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    process.env.NEXT_PUBLIC_DEV_BYPASS === 'true'
+  ) {
     const { mockResponse } = await import('@/lib/mock');
-    const data = mockResponse(`/api/v1/catalog/courses/${slug}`, 'GET');
+    const data = mockResponse(`/api/v1/catalog/courses/${encodeURIComponent(slug)}`, 'GET');
     if (!data.course) return null;
     return { course: data.course, batches: data.batches ?? [], pricingPlans: data.pricingPlans ?? [] };
   }
-  const res = await fetch(`${base}/api/v1/catalog/courses/${slug}`, {
+  const res = await fetch(`${base}/api/v1/catalog/courses/${encodeURIComponent(slug)}`, {
     next: { revalidate: 60 },
     signal: AbortSignal.timeout(15_000),
   });

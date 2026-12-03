@@ -155,11 +155,18 @@ export default function LessonPage() {
   };
 
   const complete = async () => {
+    const wasAlreadyDone = Boolean(lesson?.completedAt);
     setBusy(true);
     setMsg('');
     try {
       const { progress } = await api.completeLesson(id);
-      recordActivity({ lessons: 1 });
+      if (!wasAlreadyDone) {
+        const bonusMinutes =
+          lesson && lesson.watchedSeconds === 0 && lesson.durationSeconds
+            ? Math.max(1, Math.round(lesson.durationSeconds / 60))
+            : 0;
+        recordActivity({ lessons: 1, minutes: bonusMinutes });
+      }
       setLesson((l) => (l ? { ...l, completedAt: progress.completedAt } : l));
       let unlockedNext = nextLesson;
       try {

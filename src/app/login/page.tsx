@@ -29,6 +29,13 @@ export default function LoginPage() {
   const [resetNewPw, setResetNewPw] = useState('');
   const [resetMsg, setResetMsg] = useState('');
   const [resetErr, setResetErr] = useState('');
+  const [nextQuerySuffix] = useState(() => {
+    if (typeof window === 'undefined') return '';
+    const next = new URLSearchParams(window.location.search).get('next');
+    return next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')
+      ? `?next=${encodeURIComponent(next)}`
+      : '';
+  });
 
   const performLogin = async (targetEmail: string, targetPassword: string) => {
     setErr('');
@@ -102,8 +109,17 @@ export default function LoginPage() {
     setResetMsg('');
     setResetErr('');
     const targetEmail = (resetEmail || email).trim().toLowerCase();
-    if (!EMAIL_RE.test(targetEmail) || !resetToken.trim() || resetNewPw.length < 8) {
-      setResetErr('Please enter your email, reset token, and a password of at least 8 characters.');
+    if (
+      !EMAIL_RE.test(targetEmail) ||
+      !resetToken.trim() ||
+      resetNewPw.length < 8 ||
+      !/[a-z]/.test(resetNewPw) ||
+      !/[A-Z]/.test(resetNewPw) ||
+      !/[0-9]/.test(resetNewPw)
+    ) {
+      setResetErr(
+        'Enter your email, reset token, and a password (8+ chars with uppercase, lowercase, and number).'
+      );
       return;
     }
     try {
@@ -135,7 +151,7 @@ export default function LoginPage() {
         <p className="mt-1 text-sm text-stone-500 dark:text-slate-400">
           No account yet?{' '}
           <Link
-            href="/register"
+            href={`/register${nextQuerySuffix}`}
             className="text-amber-500 hover:text-amber-400 font-semibold underline underline-offset-4"
           >
             Create a free account

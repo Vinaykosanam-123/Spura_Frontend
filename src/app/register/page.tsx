@@ -28,6 +28,26 @@ export default function RegisterPage() {
   const [verifiedMsg, setVerifiedMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
+  const getSafeNextPath = (): string => {
+    if (typeof window === 'undefined') return '/my';
+    const nextParam = new URLSearchParams(window.location.search).get('next');
+    if (
+      !nextParam ||
+      !nextParam.startsWith('/') ||
+      nextParam.startsWith('//') ||
+      nextParam.startsWith('/\\')
+    ) {
+      return '/my';
+    }
+    try {
+      return new URL(nextParam, window.location.origin).origin === window.location.origin
+        ? nextParam
+        : '/my';
+    } catch {
+      return '/my';
+    }
+  };
+
   return (
     <main className="flex-1 flex items-center justify-center px-4 py-12 sm:py-16">
       <div className="w-full max-w-md card-calm rounded-2xl p-6 sm:p-8 dark:border-white/10">
@@ -67,8 +87,15 @@ export default function RegisterPage() {
               setErr('Please enter a valid email address.');
               return;
             }
-            if (password.length < 8) {
-              setErr('Password must be at least 8 characters long.');
+            if (
+              password.length < 8 ||
+              !/[a-z]/.test(password) ||
+              !/[A-Z]/.test(password) ||
+              !/[0-9]/.test(password)
+            ) {
+              setErr(
+                'Password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a number.'
+              );
               return;
             }
             if (password !== confirmPassword) {
@@ -79,15 +106,18 @@ export default function RegisterPage() {
             setBusy(true);
             try {
               await api.register(cleanName, cleanEmail, password);
+              // Trigger verification email in the background (no-op if log provider)
+              api.requestVerifyEmail(cleanEmail).catch(() => {});
               // Validate the created session & user account via /api/v1/auth/me
               const verified = await api.me();
               if (!verified?.user?.id) {
                 throw new Error('Account created, but session validation failed. Please log in.');
               }
+              const destination = getSafeNextPath();
               setVerifiedMsg(
-                `Welcome ${verified.user.fullName}! Account verified & enrolled — redirecting...`,
+                `Welcome ${verified.user.fullName}! Account created — redirecting...`,
               );
-              r.push('/my');
+              r.push(destination);
               r.refresh();
             } catch (e: unknown) {
               setErr(errMsg(e));
@@ -148,7 +178,7 @@ export default function RegisterPage() {
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Minimum 8 characters"
+              placeholder="8+ chars, uppercase, lowercase & number"
               className="mt-1 w-full px-4 py-2.5 border border-stone-300 dark:border-white/10 rounded-xl bg-white dark:bg-[#090C10] text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
           </div>
