@@ -22,9 +22,20 @@ function stateBadgeClass(state: string): string {
 }
 
 function stateLabel(state: string): string {
-  if (state === 'submitted') return 'Verification Pending';
-  if (state === 'paid') return 'Paid & Active';
-  return state;
+  switch (state) {
+    case 'pending':
+      return 'Unpaid · Awaiting Payment';
+    case 'submitted':
+      return 'UTR Submitted · Pending Admin Review';
+    case 'paid':
+      return 'Paid & Verified ✓';
+    case 'failed':
+      return 'Verification Failed · Resubmit UTR';
+    case 'expired':
+      return 'Expired · Pay to Re-Activate';
+    default:
+      return state;
+  }
 }
 
 export default function OrdersAndBillingPage() {
@@ -38,7 +49,6 @@ export default function OrdersAndBillingPage() {
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [error, setError] = useState('');
   const [successMsg, setSuccessMsg] = useState('');
-  const [busyOrderId, setBusyOrderId] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
 
   // Manual UTR submission form state
@@ -103,10 +113,11 @@ export default function OrdersAndBillingPage() {
         setInvoices(invRes.invoices ?? []);
         setRefunds(refRes.refunds ?? []);
 
+        let targetOrderId: string | null = null;
         if (typeof window !== 'undefined') {
           const params = new URLSearchParams(window.location.search);
-          const targetOrder = params.get('manualOrder') ?? params.get('sandboxOrder');
-          if (targetOrder) {
+          targetOrderId = params.get('manualOrder') ?? params.get('sandboxOrder');
+          if (targetOrderId) {
             params.delete('manualOrder');
             params.delete('sandboxOrder');
             params.delete('ref');
@@ -116,25 +127,39 @@ export default function OrdersAndBillingPage() {
               '',
               `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`,
             );
-            const matchedOrder = loadedOrders.find((o) => o.id === targetOrder);
-            prefillFormFromOrder(matchedOrder);
-            const seq = ++checkoutReqSeq.current;
-            api
-              .checkoutOrder(targetOrder)
-              .then((session) => {
-                if (active && seq === checkoutReqSeq.current) {
-                  setActiveOrderId(targetOrder);
-                  setCheckoutInfo(session);
-                }
-              })
-              .catch((err: unknown) => {
-                if (active && seq === checkoutReqSeq.current) {
-                  setError(
-                    err instanceof Error ? err.message : 'Could not load payment instructions.',
-                  );
-                }
-              });
           }
+        }
+
+        // Auto-open QR / UPI / Bank + UTR instructions if the student has an unpaid order
+        if (!targetOrderId) {
+          const unpaidOrder = loadedOrders.find(
+            (o) => o.state === 'pending' || o.state === 'failed',
+          );
+          if (unpaidOrder) {
+            targetOrderId = unpaidOrder.id;
+          }
+        }
+
+        if (targetOrderId) {
+          const chosenId = targetOrderId;
+          const matchedOrder = loadedOrders.find((o) => o.id === chosenId);
+          prefillFormFromOrder(matchedOrder);
+          const seq = ++checkoutReqSeq.current;
+          api
+            .checkoutOrder(chosenId)
+            .then((session) => {
+              if (active && seq === checkoutReqSeq.current) {
+                setActiveOrderId(chosenId);
+                setCheckoutInfo(session);
+              }
+            })
+            .catch((err: unknown) => {
+              if (active && seq === checkoutReqSeq.current) {
+                setError(
+                  err instanceof Error ? err.message : 'Could not load payment instructions.',
+                );
+              }
+            });
         }
       })
       .catch((e: unknown) => {
@@ -193,7 +218,7 @@ export default function OrdersAndBillingPage() {
         studentNote: studentNote.trim() || null,
       });
       setSuccessMsg(
-        `UTR ${order.utrNumber ?? cleanUtr} submitted! Your seat is reserved and cohort access will activate automatically once verified.`,
+        `UTR ${order.utrNumber ?? cleanUtr} received! Your seat is reserved — your cohort access and tax invoice will activate automatically as soon as the admin verifies your transfer.`,
       );
       setCheckoutInfo(null);
       setActiveOrderId(null);
@@ -202,22 +227,6 @@ export default function OrdersAndBillingPage() {
       setError(err instanceof Error ? err.message : 'Failed to submit payment UTR.');
     } finally {
       setSubmittingProof(false);
-    }
-  };
-
-  const handleSandboxComplete = async (orderId: string) => {
-    setError('');
-    setBusyOrderId(orderId);
-    try {
-      await api.sandboxCompleteOrder(orderId);
-      setCheckoutInfo(null);
-      setActiveOrderId(null);
-      setSuccessMsg('Sandbox payment completed! Your enrollment is now active.');
-      await loadAll().catch(() => {});
-    } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : 'Could not complete sandbox payment.');
-    } finally {
-      setBusyOrderId(null);
     }
   };
 
@@ -237,6 +246,7 @@ export default function OrdersAndBillingPage() {
   };
 
   const manual = checkoutInfo?.manualPayment;
+  const hasPaidOrder = orders.some((o) => o.state === 'paid');
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 sm:px-6 py-10">
@@ -246,7 +256,7 @@ export default function OrdersAndBillingPage() {
             Orders &amp; billing
           </h1>
           <p className="mt-2 text-[15px] text-stone-600 dark:text-stone-400">
-            Pay via UPI QR, UPI ID, or bank transfer and submit your 12-digit UTR to activate access.
+            Scan the QR code, transfer via UPI ID or Canara Bank, and submit your 12-digit UTR for verification.
           </p>
         </div>
         <Link
@@ -268,16 +278,18 @@ export default function OrdersAndBillingPage() {
 
       {successMsg && (
         <div
-          className="mt-6 p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50 dark:bg-emerald-950/40 text-sm text-emerald-800 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-3"
+          className="mt-6 p-3.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 text-sm text-amber-900 dark:text-amber-200 flex flex-wrap items-center justify-between gap-3"
           role="status"
         >
           <span>{successMsg}</span>
-          <Link
-            href="/my/curriculum"
-            className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-semibold"
-          >
-            Go to Classroom →
-          </Link>
+          {hasPaidOrder && (
+            <Link
+              href="/my/curriculum"
+              className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-semibold"
+            >
+              Go to Classroom →
+            </Link>
+          )}
         </div>
       )}
 
@@ -289,10 +301,10 @@ export default function OrdersAndBillingPage() {
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">
-                Complete Your Cohort Payment · Ref {checkoutInfo.providerOrderId}
+                Direct UPI / Bank Payment · Order Ref {checkoutInfo.providerOrderId}
               </p>
               <p className="mt-1 text-xl font-bold text-stone-900 dark:text-stone-100">
-                Amount to Pay: {formatPrice(checkoutInfo.amountMinor, checkoutInfo.currency)}
+                Amount Due: {formatPrice(checkoutInfo.amountMinor, checkoutInfo.currency)}
               </p>
               {checkoutInfo.description && (
                 <p className="mt-0.5 text-sm text-stone-500 dark:text-stone-400">
@@ -312,241 +324,221 @@ export default function OrdersAndBillingPage() {
             </button>
           </div>
 
-          {checkoutInfo.provider === 'sandbox' && activeOrderId ? (
-            <div>
-              <button
-                type="button"
-                onClick={() => handleSandboxComplete(activeOrderId)}
-                disabled={busyOrderId === activeOrderId}
-                className="inline-flex h-10 items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-5 text-xs font-semibold text-stone-950 transition-colors disabled:opacity-50"
-              >
-                {busyOrderId === activeOrderId ? 'Completing payment…' : 'Complete Sandbox Payment ✓'}
-              </button>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-              {/* Step 1: QR, UPI ID & Bank Transfer Details */}
-              <div className="md:col-span-5 space-y-4">
-                <div className="rounded-2xl border border-stone-200 dark:border-white/10 bg-stone-50/70 dark:bg-[#0B0F15] p-4 text-center">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400 mb-3">
-                    Step 1 · Scan QR or Pay via UPI / Bank
-                  </p>
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={manual?.upiQrImageUrl || '/api/v1/payments/qr-image'}
-                    alt="UPI Payment QR Code"
-                    className="mx-auto w-52 h-52 rounded-xl border border-stone-200 dark:border-white/15 object-contain bg-black p-1"
-                  />
-                  <p className="mt-2.5 text-xs text-stone-500 dark:text-stone-400">
-                    Works with PhonePe, GPay, Paytm, BHIM &amp; all UPI apps
-                  </p>
-                  {manual?.upiDeepLink && (
-                    <a
-                      href={manual.upiDeepLink}
-                      className="mt-3 inline-flex h-9 w-full items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 px-4 text-xs font-semibold text-stone-950 transition-colors"
-                    >
-                      Open in UPI App ({formatPrice(checkoutInfo.amountMinor, checkoutInfo.currency)})
-                    </a>
-                  )}
-                </div>
-
-                {manual?.upiId && (
-                  <div className="rounded-xl border border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] p-3.5 text-xs space-y-1.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-stone-500 dark:text-stone-400 font-medium">UPI ID</span>
-                      <button
-                        type="button"
-                        onClick={() => copyText('upi', manual.upiId)}
-                        className="text-amber-600 dark:text-amber-400 font-semibold hover:underline"
-                      >
-                        {copiedField === 'upi' ? 'Copied ✓' : 'Copy UPI ID'}
-                      </button>
-                    </div>
-                    <p className="font-mono font-semibold text-sm text-stone-900 dark:text-stone-100 break-all">
-                      {manual.upiId}
-                    </p>
-                    {manual.upiPayeeName && (
-                      <p className="text-stone-500 dark:text-stone-400">
-                        Account Name: <strong className="text-stone-800 dark:text-stone-200">{manual.upiPayeeName}</strong>
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {manual?.bankAccount && (
-                  <div className="rounded-xl border border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] p-3.5 text-xs space-y-2">
-                    <p className="font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-                      Direct Bank Transfer (IMPS / NEFT)
-                    </p>
-                    {manual.bankAccount.bankName && (
-                      <div className="flex justify-between gap-2">
-                        <span className="text-stone-500">Bank</span>
-                        <span className="font-medium text-stone-900 dark:text-stone-100">
-                          {manual.bankAccount.bankName}
-                        </span>
-                      </div>
-                    )}
-                    {manual.bankAccount.accountName && (
-                      <div className="flex justify-between gap-2">
-                        <span className="text-stone-500">Holder Name</span>
-                        <span className="font-medium text-stone-900 dark:text-stone-100">
-                          {manual.bankAccount.accountName}
-                        </span>
-                      </div>
-                    )}
-                    {manual.bankAccount.accountNumber && (
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-stone-500">Account No.</span>
-                        <span className="font-mono font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-2">
-                          {manual.bankAccount.accountNumber}
-                          <button
-                            type="button"
-                            onClick={() => copyText('acct', manual.bankAccount?.accountNumber)}
-                            className="text-amber-600 dark:text-amber-400 font-sans hover:underline"
-                          >
-                            {copiedField === 'acct' ? '✓' : 'Copy'}
-                          </button>
-                        </span>
-                      </div>
-                    )}
-                    {manual.bankAccount.ifsc && (
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-stone-500">IFSC Code</span>
-                        <span className="font-mono font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-2">
-                          {manual.bankAccount.ifsc}
-                          <button
-                            type="button"
-                            onClick={() => copyText('ifsc', manual.bankAccount?.ifsc)}
-                            className="text-amber-600 dark:text-amber-400 font-sans hover:underline"
-                          >
-                            {copiedField === 'ifsc' ? '✓' : 'Copy'}
-                          </button>
-                        </span>
-                      </div>
-                    )}
-                  </div>
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
+            {/* Step 1: QR, UPI ID & Bank Transfer Details */}
+            <div className="md:col-span-5 space-y-4">
+              <div className="rounded-2xl border border-stone-200 dark:border-white/10 bg-stone-50/70 dark:bg-[#0B0F15] p-4 text-center">
+                <p className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400 mb-3">
+                  Step 1 · Scan QR or Pay via UPI / Bank
+                </p>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={manual?.upiQrImageUrl || '/api/v1/payments/qr-image'}
+                  alt="UPI Payment QR Code"
+                  className="mx-auto w-52 h-52 rounded-xl border border-stone-200 dark:border-white/15 object-contain bg-black p-1"
+                />
+                <p className="mt-2.5 text-xs text-stone-500 dark:text-stone-400">
+                  Works with PhonePe, GPay, Paytm, BHIM &amp; all UPI apps
+                </p>
+                {manual?.upiDeepLink && (
+                  <a
+                    href={manual.upiDeepLink}
+                    className="mt-3 inline-flex h-9 w-full items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 px-4 text-xs font-semibold text-stone-950 transition-colors"
+                  >
+                    Open in UPI App ({formatPrice(checkoutInfo.amountMinor, checkoutInfo.currency)})
+                  </a>
                 )}
               </div>
 
-              {/* Step 2: Submit 12-Digit UTR / Reference Form */}
-              <form onSubmit={handleSubmitProof} className="md:col-span-7 space-y-4">
-                <div className="rounded-2xl border border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] p-5 space-y-4">
-                  <div>
-                    <p className="text-xs font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">
-                      Step 2 · Submit Your Payment UTR / Reference Number
-                    </p>
-                    <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
-                      {manual?.instructions ??
-                        'After completing payment via QR, UPI ID, or bank transfer, enter your 12-digit UTR / transaction reference number below.'}
-                    </p>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="pay-method"
-                      className="block text-xs font-semibold text-stone-700 dark:text-stone-200 mb-1"
-                    >
-                      Payment Method Used
-                    </label>
-                    <select
-                      id="pay-method"
-                      value={paymentMethod}
-                      onChange={(e) =>
-                        setPaymentMethod(e.target.value as 'upi' | 'qr' | 'bank_transfer')
-                      }
-                      className="w-full h-10 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                    >
-                      <option value="qr">UPI QR Code Scan (PhonePe / GPay / Paytm)</option>
-                      <option value="upi">UPI ID Transfer (7075978078-2@ybl)</option>
-                      <option value="bank_transfer">Bank Transfer (IMPS / NEFT)</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="utr-input"
-                      className="block text-xs font-semibold text-stone-700 dark:text-stone-200 mb-1"
-                    >
-                      12-Digit UTR / Bank Reference Number <span className="text-red-500">*</span>
-                    </label>
-                    <input
-                      id="utr-input"
-                      type="text"
-                      required
-                      minLength={6}
-                      maxLength={64}
-                      placeholder="e.g. 434118920145"
-                      value={utrNumber}
-                      onChange={(e) => setUtrNumber(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] font-mono text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="payer-name"
-                      className="block text-xs font-semibold text-stone-700 dark:text-stone-200 mb-1"
-                    >
-                      Sender Name / UPI ID (optional)
-                    </label>
-                    <input
-                      id="payer-name"
-                      type="text"
-                      maxLength={120}
-                      placeholder="Name on bank/UPI account used for payment"
-                      value={payerName}
-                      onChange={(e) => setPayerName(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="proof-url"
-                      className="block text-xs font-semibold text-stone-700 dark:text-stone-200 mb-1"
-                    >
-                      Payment Screenshot Link (Google Drive / image link, optional)
-                    </label>
-                    <input
-                      id="proof-url"
-                      type="url"
-                      maxLength={1000}
-                      placeholder="https://drive.google.com/..."
-                      value={proofUrl}
-                      onChange={(e) => setProofUrl(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="student-note"
-                      className="block text-xs font-semibold text-stone-700 dark:text-stone-200 mb-1"
-                    >
-                      Note (optional)
-                    </label>
-                    <input
-                      id="student-note"
-                      type="text"
-                      maxLength={500}
-                      placeholder="Any additional payment note"
-                      value={studentNote}
-                      onChange={(e) => setStudentNote(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                    />
-                  </div>
-
+              <div className="rounded-xl border border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] p-3.5 text-xs space-y-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-stone-500 dark:text-stone-400 font-medium">UPI ID</span>
                   <button
-                    type="submit"
-                    disabled={submittingProof}
-                    className="w-full inline-flex h-11 items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 px-5 text-sm font-bold text-stone-950 transition-colors disabled:opacity-50"
+                    type="button"
+                    onClick={() => copyText('upi', manual?.upiId ?? '7075978078-2@ybl')}
+                    className="text-amber-600 dark:text-amber-400 font-semibold hover:underline"
                   >
-                    {submittingProof ? 'Submitting UTR…' : 'Submit UTR & Reserve My Seat →'}
+                    {copiedField === 'upi' ? 'Copied ✓' : 'Copy UPI ID'}
                   </button>
                 </div>
-              </form>
+                <p className="font-mono font-semibold text-sm text-stone-900 dark:text-stone-100 break-all">
+                  {manual?.upiId ?? '7075978078-2@ybl'}
+                </p>
+                <p className="text-stone-500 dark:text-stone-400">
+                  Account Name:{' '}
+                  <strong className="text-stone-800 dark:text-stone-200">
+                    {manual?.upiPayeeName ?? 'KOSANAM VINAY'}
+                  </strong>
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] p-3.5 text-xs space-y-2">
+                <p className="font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+                  Direct Bank Transfer (IMPS / NEFT)
+                </p>
+                <div className="flex justify-between gap-2">
+                  <span className="text-stone-500">Bank</span>
+                  <span className="font-medium text-stone-900 dark:text-stone-100">
+                    {manual?.bankAccount?.bankName ?? 'Canara Bank'}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-stone-500">Holder Name</span>
+                  <span className="font-medium text-stone-900 dark:text-stone-100">
+                    {manual?.bankAccount?.accountName ?? 'KOSANAM VINAY'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-stone-500">Account No.</span>
+                  <span className="font-mono font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+                    {manual?.bankAccount?.accountNumber ?? '110320021555'}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyText('acct', manual?.bankAccount?.accountNumber ?? '110320021555')
+                      }
+                      className="text-amber-600 dark:text-amber-400 font-sans hover:underline"
+                    >
+                      {copiedField === 'acct' ? '✓' : 'Copy'}
+                    </button>
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-stone-500">IFSC Code</span>
+                  <span className="font-mono font-semibold text-stone-900 dark:text-stone-100 flex items-center gap-2">
+                    {manual?.bankAccount?.ifsc ?? 'CNRB0008481'}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyText('ifsc', manual?.bankAccount?.ifsc ?? 'CNRB0008481')
+                      }
+                      className="text-amber-600 dark:text-amber-400 font-sans hover:underline"
+                    >
+                      {copiedField === 'ifsc' ? '✓' : 'Copy'}
+                    </button>
+                  </span>
+                </div>
+              </div>
             </div>
-          )}
+
+            {/* Step 2: Submit 12-Digit UTR / Reference Form */}
+            <form onSubmit={handleSubmitProof} className="md:col-span-7 space-y-4">
+              <div className="rounded-2xl border border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] p-5 space-y-4">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">
+                    Step 2 · Enter Your 12-Digit UTR / Reference Number
+                  </p>
+                  <p className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+                    {manual?.instructions ??
+                      'After transferring the exact fee via QR, UPI ID (7075978078-2@ybl), or Canara Bank IMPS/NEFT, enter your 12-digit UTR / transaction reference below. Your enrollment activates once verified by Admin.'}
+                  </p>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="pay-method"
+                    className="block text-xs font-semibold text-stone-700 dark:text-stone-200 mb-1"
+                  >
+                    Payment Method Used
+                  </label>
+                  <select
+                    id="pay-method"
+                    value={paymentMethod}
+                    onChange={(e) =>
+                      setPaymentMethod(e.target.value as 'upi' | 'qr' | 'bank_transfer')
+                    }
+                    className="w-full h-10 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  >
+                    <option value="qr">UPI QR Code Scan (PhonePe / GPay / Paytm)</option>
+                    <option value="upi">UPI ID Transfer (7075978078-2@ybl)</option>
+                    <option value="bank_transfer">Bank Transfer (Canara Bank IMPS / NEFT)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="utr-input"
+                    className="block text-xs font-semibold text-stone-700 dark:text-stone-200 mb-1"
+                  >
+                    12-Digit UTR / Bank Reference Number <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    id="utr-input"
+                    type="text"
+                    required
+                    minLength={6}
+                    maxLength={64}
+                    placeholder="e.g. 434118920145"
+                    value={utrNumber}
+                    onChange={(e) => setUtrNumber(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] font-mono text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="payer-name"
+                    className="block text-xs font-semibold text-stone-700 dark:text-stone-200 mb-1"
+                  >
+                    Sender Name / UPI ID (optional)
+                  </label>
+                  <input
+                    id="payer-name"
+                    type="text"
+                    maxLength={120}
+                    placeholder="Name on bank/UPI account used for payment"
+                    value={payerName}
+                    onChange={(e) => setPayerName(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="proof-url"
+                    className="block text-xs font-semibold text-stone-700 dark:text-stone-200 mb-1"
+                  >
+                    Payment Screenshot Link (Google Drive / image link, optional)
+                  </label>
+                  <input
+                    id="proof-url"
+                    type="url"
+                    maxLength={1000}
+                    placeholder="https://drive.google.com/..."
+                    value={proofUrl}
+                    onChange={(e) => setProofUrl(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="student-note"
+                    className="block text-xs font-semibold text-stone-700 dark:text-stone-200 mb-1"
+                  >
+                    Note (optional)
+                  </label>
+                  <input
+                    id="student-note"
+                    type="text"
+                    maxLength={500}
+                    placeholder="Any additional payment note"
+                    value={studentNote}
+                    onChange={(e) => setStudentNote(e.target.value)}
+                    className="w-full h-10 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={submittingProof}
+                  className="w-full inline-flex h-11 items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 px-5 text-sm font-bold text-stone-950 transition-colors disabled:opacity-50"
+                >
+                  {submittingProof ? 'Submitting UTR…' : 'Submit UTR for Admin Verification →'}
+                </button>
+              </div>
+            </form>
+          </div>
         </section>
       )}
 
@@ -591,7 +583,7 @@ export default function OrdersAndBillingPage() {
             {orders.length === 0 ? (
               <Empty
                 title="No orders yet"
-                hint="Select a batch on any course page to create an enrollment order."
+                hint="Select Batch 2.0 on the course page to view the QR code / bank details and enroll."
                 cta={{ label: 'Browse catalog', href: '/courses' }}
               />
             ) : (
@@ -620,7 +612,7 @@ export default function OrdersAndBillingPage() {
                           )}
                           {o.state === 'failed' && o.reviewNote && (
                             <div className="mt-1 text-xs text-red-600 dark:text-red-400">
-                              Note: {o.reviewNote}
+                              Reason: {o.reviewNote}
                             </div>
                           )}
                         </td>
@@ -655,7 +647,7 @@ export default function OrdersAndBillingPage() {
                                 ? 'View / Edit UTR'
                                 : o.state === 'failed'
                                   ? 'Resubmit UTR'
-                                  : 'Pay / Submit UTR'}
+                                  : 'Pay & Submit UTR'}
                             </button>
                           ) : null}
                         </td>
@@ -673,7 +665,7 @@ export default function OrdersAndBillingPage() {
             </h2>
             {invoices.length === 0 ? (
               <p className="text-sm text-stone-500">
-                Invoices are generated automatically as soon as your payment UTR is verified.
+                Invoices are generated only after your payment UTR is verified by Admin.
               </p>
             ) : (
               <ul className="space-y-2.5">

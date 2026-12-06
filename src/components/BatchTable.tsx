@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, type ApiError } from '@/lib/api';
-import type { Batch, Enrollment, PricingPlan } from '@/lib/types';
+import type { Batch, Enrollment, PaymentOrder, PricingPlan } from '@/lib/types';
 import { batchEnd, batchStart, batchTitle } from '@/lib/types';
 import { formatDate, formatPrice } from '@/lib/format';
 
@@ -24,16 +24,16 @@ export default function BatchTable({
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
   const [enrolledBatchIds, setEnrolledBatchIds] = useState<Record<string, string>>({});
+  const [ordersByBatchId, setOrdersByBatchId] = useState<Record<string, PaymentOrder>>({});
 
   useEffect(() => {
     let active = true;
-    api
-      .enrollments()
-      .then(({ enrollments }) => {
-        if (!active) return;
+    Promise.allSettled([api.enrollments(), api.myOrders()]).then(([enrRes, ordRes]) => {
+      if (!active) return;
+      if (enrRes.status === 'fulfilled') {
         const now = Date.now();
         const map: Record<string, string> = {};
-        for (const enr of enrollments ?? ([] as Enrollment[])) {
+        for (const enr of enrRes.value.enrollments ?? ([] as Enrollment[])) {
           if (
             enr.state === 'active' &&
             (!enr.accessExpiresAt || new Date(enr.accessExpiresAt).getTime() > now)
@@ -42,10 +42,17 @@ export default function BatchTable({
           }
         }
         setEnrolledBatchIds(map);
-      })
-      .catch(() => {
-        // Unauthenticated public viewer — normal
-      });
+      }
+      if (ordRes.status === 'fulfilled') {
+        const ordMap: Record<string, PaymentOrder> = {};
+        for (const ord of ordRes.value.orders ?? []) {
+          if (ord.batchId && !ordMap[ord.batchId] && ord.state !== 'refunded') {
+            ordMap[ord.batchId] = ord;
+          }
+        }
+        setOrdersByBatchId(ordMap);
+      }
+    });
     return () => {
       active = false;
     };
@@ -62,6 +69,18 @@ export default function BatchTable({
   const handleEnroll = async (b: Batch) => {
     setErrorMsg('');
     setStatusMsg('');
+
+    const existingOrder = ordersByBatchId[b.id];
+    if (
+      existingOrder &&
+      (existingOrder.state === 'pending' ||
+        existingOrder.state === 'submitted' ||
+        existingOrder.state === 'failed')
+    ) {
+      router.push(`/my/orders?manualOrder=${encodeURIComponent(existingOrder.id)}`);
+      return;
+    }
+
     setBusyBatchId(b.id);
     try {
       const applicablePlan = pricingPlans.find(
@@ -75,18 +94,8 @@ export default function BatchTable({
         ...(applicablePlan ? { planId: applicablePlan.id } : {}),
       });
       setCreatedOrderId(order.id);
-      const session = await api.checkoutOrder(order.id);
-
-      if (session.provider === 'sandbox') {
-        setStatusMsg(
-          `Order ${order.providerOrderId} created (${formatPrice(order.amountMinor, order.currency)}) in sandbox mode. Redirecting…`,
-        );
-        router.push(`/my/orders?sandboxOrder=${encodeURIComponent(order.id)}`);
-        return;
-      }
-
       setStatusMsg(
-        `Order ${order.providerOrderId} created (${formatPrice(order.amountMinor, order.currency)}). Opening QR / UPI / Bank payment instructions…`,
+        `Order ${order.providerOrderId} created (${formatPrice(order.amountMinor, order.currency)}). Opening QR / UPI / Bank payment screen…`,
       );
       router.push(`/my/orders?manualOrder=${encodeURIComponent(order.id)}`);
     } catch (e: unknown) {
@@ -182,6 +191,7 @@ export default function BatchTable({
           <tbody className="divide-y divide-stone-200 dark:divide-white/10 bg-white dark:bg-[#0F1319]">
             {batches.map((b) => {
               const enrolledId = enrolledBatchIds[b.id];
+              const existingOrder = ordersByBatchId[b.id];
               return (
                 <tr key={b.id}>
                   <td className="px-4 py-3">
@@ -220,6 +230,13 @@ export default function BatchTable({
                       >
                         ✓ Go to Classroom →
                       </Link>
+                    ) : existingOrder?.state === 'submitted' ? (
+                      <Link
+                        href="/my/orders"
+                        className="inline-flex h-8 items-center rounded-lg bg-amber-500/15 border border-amber-500/35 px-3.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition-colors"
+                      >
+                        ⏳ UTR Pending Review →
+                      </Link>
                     ) : (
                       <button
                         type="button"
@@ -229,9 +246,13 @@ export default function BatchTable({
                       >
                         {busyBatchId === b.id
                           ? 'Creating order…'
-                          : b.availableSeats > 0
-                            ? 'Enroll via UPI / Bank →'
-                            : 'Full'}
+                          : existingOrder?.state === 'pending'
+                            ? 'Pay Now (QR / UPI / Bank) →'
+                            : existingOrder?.state === 'failed'
+                              ? 'Resubmit UTR →'
+                              : b.availableSeats > 0
+                                ? 'Enroll via UPI / Bank →'
+                                : 'Full'}
                       </button>
                     )}
                   </td>
