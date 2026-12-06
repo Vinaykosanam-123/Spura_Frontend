@@ -20,6 +20,8 @@ import type {
   LessonQuestion,
   LessonResource,
   LiveClass,
+  ManualCheckoutDetails,
+  ManualPaymentConfig,
   NotificationItem,
   PaymentOrder,
   PricingPlan,
@@ -342,22 +344,32 @@ export const api = {
   getOrder: (orderId: string) =>
     req<{ order: PaymentOrder }>(`/api/v1/payments/orders/${encodeURIComponent(orderId)}`),
   myOrders: () => req<{ orders: PaymentOrder[] }>('/api/v1/me/orders'),
+  paymentDetails: () =>
+    req<{
+      provider: string;
+      paymentDetails: Omit<ManualCheckoutDetails, 'upiDeepLink' | 'referenceCode'>;
+    }>('/api/v1/payments/payment-details'),
   checkoutOrder: (orderId: string) =>
     req<CheckoutSession>(`/api/v1/payments/orders/${encodeURIComponent(orderId)}/checkout`, {
       method: 'POST',
     }),
-  verifyOrderPayment: (
+  submitOrderProof: (
     orderId: string,
     data: {
-      razorpayOrderId: string;
-      razorpayPaymentId: string;
-      razorpaySignature: string;
+      paymentMethod?: 'upi' | 'qr' | 'bank_transfer';
+      utrNumber: string;
+      payerName?: string | null;
+      proofUrl?: string | null;
+      studentNote?: string | null;
     },
   ) =>
-    req<{ outcome: unknown }>(`/api/v1/payments/orders/${encodeURIComponent(orderId)}/verify`, {
-      method: 'POST',
-      body: JSON.stringify(data),
-    }),
+    req<{ order: PaymentOrder }>(
+      `/api/v1/payments/orders/${encodeURIComponent(orderId)}/submit-proof`,
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      },
+    ),
   sandboxCompleteOrder: (orderId: string) =>
     req<{ outcome: unknown }>(`/api/v1/payments/orders/${encodeURIComponent(orderId)}/sandbox-complete`, {
       method: 'POST',
@@ -874,16 +886,69 @@ export const api = {
     }),
 
   // ── Admin: Commerce (Orders, Invoices & Refunds) ──
-  adminOrders: () =>
+  adminPaymentSettings: () =>
     req<{
+      settings: {
+        effective: ManualPaymentConfig;
+        overrides: ManualPaymentConfig | null;
+        defaults: ManualPaymentConfig;
+        updatedBy: string | null;
+        updatedAt: string | null;
+      };
+    }>('/api/v1/admin/payment-settings'),
+  updateAdminPaymentSettings: (data: Partial<ManualPaymentConfig>) =>
+    req<{
+      settings: {
+        effective: ManualPaymentConfig;
+        overrides: ManualPaymentConfig | null;
+        defaults: ManualPaymentConfig;
+        updatedBy: string | null;
+        updatedAt: string | null;
+      };
+    }>('/api/v1/admin/payment-settings', {
+      method: 'PUT',
+      body: JSON.stringify(data),
+    }),
+  adminOrders: (params?: { state?: string; q?: string; limit?: number }) => {
+    const sp = new URLSearchParams();
+    if (params?.state) sp.set('state', params.state);
+    if (params?.q) sp.set('q', params.q);
+    if (params?.limit) sp.set('limit', String(params.limit));
+    const qs = sp.toString();
+    return req<{
       orders: Array<
         PaymentOrder & {
           userId: string;
           userEmail: string;
+          userFullName?: string;
+          userPhone?: string | null;
           batchCode?: string | null;
+          batchName?: string | null;
         }
       >;
-    }>('/api/v1/admin/orders'),
+    }>(`/api/v1/admin/orders${qs ? `?${qs}` : ''}`);
+  },
+  approveAdminOrder: (
+    orderId: string,
+    data?: { utrNumber?: string; reviewNote?: string | null },
+  ) =>
+    req<{
+      alreadyPaid: boolean;
+      order: PaymentOrder;
+      enrollment: Enrollment | null;
+      invoice: Invoice;
+    }>(`/api/v1/admin/orders/${encodeURIComponent(orderId)}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(data ?? {}),
+    }),
+  rejectAdminOrder: (orderId: string, reason: string) =>
+    req<{ order: PaymentOrder }>(
+      `/api/v1/admin/orders/${encodeURIComponent(orderId)}/reject`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      },
+    ),
   adminInvoices: () => req<{ invoices: Invoice[] }>('/api/v1/admin/invoices'),
   adminInvoiceDetail: (invoiceId: string) =>
     req<{ invoice: Invoice }>(`/api/v1/admin/invoices/${invoiceId}`),

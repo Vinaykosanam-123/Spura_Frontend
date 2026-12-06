@@ -310,6 +310,34 @@ export interface CodeAnalysis {
   [k: string]: unknown;
 }
 
+export interface ManualCheckoutDetails {
+  upiId: string | null;
+  upiPayeeName: string | null;
+  upiDeepLink: string | null;
+  upiQrImageUrl: string | null;
+  bankAccount: {
+    accountName: string | null;
+    accountNumber: string | null;
+    ifsc: string | null;
+    bankName: string | null;
+    branch: string | null;
+  } | null;
+  instructions: string | null;
+  referenceCode: string;
+}
+
+export interface ManualPaymentConfig {
+  upiId: string | null;
+  upiPayeeName: string | null;
+  upiQrImageUrl: string | null;
+  bankAccountName: string | null;
+  bankAccountNumber: string | null;
+  bankIfsc: string | null;
+  bankName: string | null;
+  bankBranch: string | null;
+  paymentInstructions: string | null;
+}
+
 export interface PaymentOrder {
   id: string;
   batchId: string | null;
@@ -317,14 +345,23 @@ export interface PaymentOrder {
   providerOrderId: string;
   amountMinor: number;
   currency: string;
-  state: 'pending' | 'paid' | 'failed' | 'expired' | 'refunded' | string;
+  state: 'pending' | 'submitted' | 'paid' | 'failed' | 'expired' | 'refunded' | string;
+  paymentMethod?: 'upi' | 'qr' | 'bank_transfer' | string | null;
+  utrNumber?: string | null;
+  payerName?: string | null;
+  proofUrl?: string | null;
+  studentNote?: string | null;
+  submittedAt?: string | null;
+  reviewedBy?: string | null;
+  reviewedAt?: string | null;
+  reviewNote?: string | null;
   idempotencyKey?: string;
   createdAt: string;
   updatedAt?: string;
 }
 
 export interface CheckoutSession {
-  provider: string;
+  provider: 'manual' | 'sandbox' | string;
   orderId?: string;
   providerOrderId: string;
   keyId?: string | null;
@@ -335,8 +372,7 @@ export interface CheckoutSession {
   customerName?: string;
   customerPhone?: string | null;
   description?: string;
-  formFields?: Record<string, string>;
-  options?: Record<string, unknown>;
+  manualPayment?: ManualCheckoutDetails;
 }
 
 export interface Invoice {

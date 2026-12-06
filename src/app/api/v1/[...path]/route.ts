@@ -11,8 +11,6 @@ const FORWARDED_REQ_HEADERS = [
   "origin",
   "referer",
   "user-agent",
-  "x-razorpay-event-id",
-  "x-razorpay-signature",
   "x-webhook-event-id",
   "x-webhook-signature",
 ] as const;

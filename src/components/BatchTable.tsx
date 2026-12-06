@@ -4,9 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, type ApiError } from '@/lib/api';
-import { submitPayuCheckoutForm } from '@/lib/payu';
-import { launchRazorpayModal } from '@/lib/razorpay';
-import type { Batch, CheckoutSession, Enrollment, PricingPlan } from '@/lib/types';
+import type { Batch, Enrollment, PricingPlan } from '@/lib/types';
 import { batchEnd, batchStart, batchTitle } from '@/lib/types';
 import { formatDate, formatPrice } from '@/lib/format';
 
@@ -26,8 +24,6 @@ export default function BatchTable({
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
   const [enrolledBatchIds, setEnrolledBatchIds] = useState<Record<string, string>>({});
-  const [pendingPayuSession, setPendingPayuSession] = useState<CheckoutSession | null>(null);
-  const [payuPhone, setPayuPhone] = useState<string>('');
 
   useEffect(() => {
     let active = true;
@@ -83,64 +79,16 @@ export default function BatchTable({
 
       if (session.provider === 'sandbox') {
         setStatusMsg(
-          `Order ${order.providerOrderId} created (${formatPrice(order.amountMinor, order.currency)}) in sandbox mode. Redirecting to complete payment…`,
+          `Order ${order.providerOrderId} created (${formatPrice(order.amountMinor, order.currency)}) in sandbox mode. Redirecting…`,
         );
         router.push(`/my/orders?sandboxOrder=${encodeURIComponent(order.id)}`);
         return;
       }
 
-      if (session.provider === 'payu' && session.formFields && session.checkoutUrl) {
-        const existingDigits = (session.formFields.phone ?? '').replace(/[^0-9]/g, '');
-        if (existingDigits.length >= 10) {
-          setStatusMsg(
-            `Redirecting to secure PayU India checkout for ${formatPrice(order.amountMinor, order.currency)}…`,
-          );
-          submitPayuCheckoutForm(session.checkoutUrl, session.formFields);
-          return;
-        }
-        setPendingPayuSession(session);
-        setStatusMsg(
-          'Almost there — enter your 10-digit mobile number below to proceed to PayU UPI / Card checkout.',
-        );
-        return;
-      }
-
-      if (session.provider === 'razorpay' && session.keyId) {
-        setStatusMsg(
-          `Opening secure Razorpay checkout for ${formatPrice(order.amountMinor, order.currency)}…`,
-        );
-        await launchRazorpayModal({
-          orderId: order.id,
-          session,
-          onVerified: () => {
-            setStatusMsg('Payment verified! Your enrollment is now active. Redirecting to your classroom…');
-            setEnrolledBatchIds((prev) => ({ ...prev, [b.id]: 'active' }));
-            router.push('/my/curriculum');
-            router.refresh();
-          },
-          onError: (msg) => {
-            setStatusMsg('');
-            setErrorMsg(msg);
-          },
-          onDismiss: () => {
-            setStatusMsg(
-              `Checkout paused for order ${order.providerOrderId}. You can resume anytime here or in Orders & Billing.`,
-            );
-          },
-        });
-        return;
-      }
-
-      if (session.checkoutUrl && session.checkoutUrl.startsWith('http')) {
-        setStatusMsg(
-          `Order ${order.providerOrderId} created (${formatPrice(order.amountMinor, order.currency)}). Opening checkout…`,
-        );
-        window.open(session.checkoutUrl, '_blank', 'noopener,noreferrer');
-      } else {
-        setStatusMsg(
-          `Order ${order.providerOrderId} created (${formatPrice(order.amountMinor, order.currency)}). Manage checkout & invoices in Orders & Billing.`,
-        );
-      }
+      setStatusMsg(
+        `Order ${order.providerOrderId} created (${formatPrice(order.amountMinor, order.currency)}). Opening QR / UPI / Bank payment instructions…`,
+      );
+      router.push(`/my/orders?manualOrder=${encodeURIComponent(order.id)}`);
     } catch (e: unknown) {
       const err = e as ApiError;
       if (err?.status === 401) {
@@ -209,56 +157,15 @@ export default function BatchTable({
           role="status"
         >
           <span>{statusMsg}</span>
-          {createdOrderId && !pendingPayuSession && (
+          {createdOrderId && (
             <Link
-              href="/my/orders"
+              href={`/my/orders?manualOrder=${encodeURIComponent(createdOrderId)}`}
               className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-semibold"
             >
-              View orders →
+              Open payment details →
             </Link>
           )}
         </div>
-      )}
-
-      {pendingPayuSession && pendingPayuSession.formFields && pendingPayuSession.checkoutUrl && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            const digits = payuPhone.replace(/[^0-9]/g, '');
-            if (digits.length < 10) {
-              setErrorMsg('Please enter a valid 10-digit mobile number for PayU checkout.');
-              return;
-            }
-            const tenDigits = digits.slice(-10);
-            api.updateProfile({ phone: `+91${tenDigits}` }).catch(() => {});
-            setErrorMsg('');
-            setStatusMsg('Redirecting to PayU secure payment gateway…');
-            submitPayuCheckoutForm(pendingPayuSession.checkoutUrl!, {
-              ...pendingPayuSession.formFields!,
-              phone: tenDigits,
-            });
-          }}
-          className="p-4 rounded-xl border border-amber-500/35 bg-amber-500/10 flex flex-wrap items-center gap-3"
-        >
-          <label htmlFor="payu-phone-input" className="text-xs font-semibold text-stone-900 dark:text-stone-100">
-            Mobile number (for UPI / PayU):
-          </label>
-          <input
-            id="payu-phone-input"
-            type="tel"
-            required
-            placeholder="9876543210"
-            value={payuPhone}
-            onChange={(e) => setPayuPhone(e.target.value)}
-            className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-          />
-          <button
-            type="submit"
-            className="inline-flex h-9 items-center rounded-lg bg-amber-500 hover:bg-amber-400 px-4 text-xs font-semibold text-stone-950 transition-colors"
-          >
-            Continue to PayU →
-          </button>
-        </form>
       )}
 
       <div className="overflow-x-auto border border-stone-200 dark:border-white/10 rounded-xl">
@@ -318,12 +225,12 @@ export default function BatchTable({
                         type="button"
                         disabled={b.availableSeats <= 0 || busyBatchId === b.id}
                         onClick={() => handleEnroll(b)}
-                        className="inline-flex h-8 items-center rounded-lg bg-amber-500 px-3.5 text-xs font-semibold text-stone-950 hover:bg-amber-400 transition-colors disabled:opacity-40"
+                        className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-semibold text-xs disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                       >
                         {busyBatchId === b.id
-                          ? 'Opening checkout…'
+                          ? 'Creating order…'
                           : b.availableSeats > 0
-                            ? 'Enroll / Checkout'
+                            ? 'Enroll via UPI / Bank →'
                             : 'Full'}
                       </button>
                     )}

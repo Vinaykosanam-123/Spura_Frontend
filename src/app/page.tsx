@@ -1584,7 +1584,7 @@ export default function Home() {
                 </Link>
 
               <div style={{ textAlign: "center", fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                🔒 100% Secure Payment • Instant Batch Confirmation • UPI / Cards / NetBanking
+                🔒 100% Secure Direct Payment • Scan UPI QR • UPI ID • Bank Transfer (IMPS/NEFT)
               </div>
             </div>
 
