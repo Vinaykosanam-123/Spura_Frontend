@@ -32,6 +32,9 @@ export default function AdminCommercePage() {
   const [filterState, setFilterState] = useState<string>('');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [actionOrderId, setActionOrderId] = useState<string | null>(null);
+  const [verifiedAmountsInr, setVerifiedAmountsInr] = useState<Record<string, string>>({});
+  const [editingAmountOrderId, setEditingAmountOrderId] = useState<string | null>(null);
+  const [editAmountInr, setEditAmountInr] = useState<string>('');
   const [rejectingOrderId, setRejectingOrderId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState<string>(
     'UTR number not found in bank statement — please verify your 12-digit UTR and resubmit.',
@@ -83,7 +86,20 @@ export default function AdminCommercePage() {
         api.adminNotifications({ limit: 20 }),
         api.adminPaymentSettings(),
       ]);
-      if (ordRes.status === 'fulfilled') setOrders(ordRes.value.orders ?? []);
+      if (ordRes.status === 'fulfilled') {
+        const list = ordRes.value.orders ?? [];
+        setOrders(list);
+        setVerifiedAmountsInr((prev) => {
+          const next = { ...prev };
+          for (const o of list) {
+            if (next[o.id] === undefined) {
+              const defaultMinor = o.reportedAmountMinor ?? o.amountMinor;
+              next[o.id] = String(defaultMinor / 100);
+            }
+          }
+          return next;
+        });
+      }
       if (invRes.status === 'fulfilled') setInvoices(invRes.value.invoices ?? []);
       if (refRes.status === 'fulfilled') setRefunds(refRes.value.refunds ?? []);
       if (notifRes.status === 'fulfilled') setNotifications(notifRes.value.notifications ?? []);
@@ -100,12 +116,48 @@ export default function AdminCommercePage() {
   const handleApprove = async (ord: AdminOrder) => {
     setError('');
     setOk('');
+    const rawInr = (
+      verifiedAmountsInr[ord.id] ?? String((ord.reportedAmountMinor ?? ord.amountMinor) / 100)
+    ).trim();
+    const parsedInr = Number(rawInr);
+    if (!Number.isFinite(parsedInr) || parsedInr <= 0) {
+      setError('Enter the exact positive ₹ amount verified in your bank before approving.');
+      return;
+    }
+    const verifiedAmountMinor = Math.round(parsedInr * 100);
+
     setActionOrderId(ord.id);
     try {
-      const res = await api.approveAdminOrder(ord.id);
+      const res = await api.approveAdminOrder(ord.id, { verifiedAmountMinor });
       setOk(
-        `Order ${ord.providerOrderId} (${ord.userEmail}) verified & activated! Invoice ${res.invoice.invoiceNumber} issued.`,
+        `Order ${ord.providerOrderId} (${ord.userEmail}) verified for ₹${parsedInr.toFixed(2)} & activated! Invoice ${res.invoice.invoiceNumber} issued.`,
       );
+      await load();
+    } catch (err: unknown) {
+      setError(apiErr(err));
+    } finally {
+      setActionOrderId(null);
+    }
+  };
+
+  const handleSaveAdjustedAmount = async (ord: AdminOrder) => {
+    const parsedInr = Number(editAmountInr.trim());
+    if (!Number.isFinite(parsedInr) || parsedInr <= 0) {
+      setError('Enter a valid positive ₹ amount.');
+      return;
+    }
+    setError('');
+    setOk('');
+    setActionOrderId(ord.id);
+    try {
+      await api.adjustAdminOrderAmount(ord.id, {
+        amountMinor: Math.round(parsedInr * 100),
+        reason: `Admin verified actual bank receipt ₹${parsedInr.toFixed(2)}`,
+      });
+      setOk(
+        `Updated order ${ord.providerOrderId} & invoice amount to ₹${parsedInr.toFixed(2)}. Overview revenue is now synchronized!`,
+      );
+      setEditingAmountOrderId(null);
       await load();
     } catch (err: unknown) {
       setError(apiErr(err));
@@ -297,11 +349,26 @@ export default function AdminCommercePage() {
                       </p>
 
                       {ord.utrNumber && (
-                        <p className="text-xs font-mono bg-stone-100 dark:bg-white/5 px-2.5 py-1 rounded-lg inline-block text-stone-900 dark:text-stone-100">
-                          UTR / Ref: <strong>{ord.utrNumber}</strong>
-                          {ord.paymentMethod ? ` (${ord.paymentMethod.toUpperCase()})` : ''}
-                          {ord.payerName ? ` · Sender: ${ord.payerName}` : ''}
-                        </p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-xs font-mono bg-stone-100 dark:bg-white/5 px-2.5 py-1 rounded-lg inline-block text-stone-900 dark:text-stone-100">
+                            UTR / Ref: <strong>{ord.utrNumber}</strong>
+                            {ord.paymentMethod ? ` (${ord.paymentMethod.toUpperCase()})` : ''}
+                            {ord.payerName ? ` · Sender: ${ord.payerName}` : ''}
+                          </span>
+                          {ord.reportedAmountMinor != null && (
+                            <span
+                              className={`text-xs font-semibold px-2.5 py-1 rounded-lg ${
+                                ord.reportedAmountMinor !== ord.amountMinor && ord.state !== 'paid'
+                                  ? 'bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/35'
+                                  : 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                              }`}
+                            >
+                              {ord.reportedAmountMinor !== ord.amountMinor && ord.state !== 'paid'
+                                ? `⚠️ Student Paid ${formatPrice(ord.reportedAmountMinor, ord.currency)} (Order Fee: ${formatPrice(ord.amountMinor, ord.currency)})`
+                                : `Student Reported: ${formatPrice(ord.reportedAmountMinor, ord.currency)}`}
+                            </span>
+                          )}
+                        </div>
                       )}
 
                       {ord.proofUrl && (
@@ -334,8 +401,28 @@ export default function AdminCommercePage() {
                         {ord.state}
                       </span>
 
-                      {ord.state !== 'paid' && ord.state !== 'refunded' && (
+                      {ord.state !== 'paid' && ord.state !== 'refunded' ? (
                         <>
+                          <label className="flex items-center gap-1.5 text-xs text-stone-500">
+                            <span>Bank ₹:</span>
+                            <input
+                              type="number"
+                              step="0.01"
+                              min="1"
+                              aria-label="Verified amount received in bank in INR"
+                              value={
+                                verifiedAmountsInr[ord.id] ??
+                                String((ord.reportedAmountMinor ?? ord.amountMinor) / 100)
+                              }
+                              onChange={(e) =>
+                                setVerifiedAmountsInr((prev) => ({
+                                  ...prev,
+                                  [ord.id]: e.target.value,
+                                }))
+                              }
+                              className="w-24 h-8 px-2 rounded-lg border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] font-mono text-xs text-stone-900 dark:text-stone-100"
+                            />
+                          </label>
                           <button
                             type="button"
                             disabled={actionOrderId === ord.id}
@@ -357,9 +444,48 @@ export default function AdminCommercePage() {
                             </button>
                           )}
                         </>
-                      )}
+                      ) : ord.state === 'paid' ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (editingAmountOrderId === ord.id) {
+                              setEditingAmountOrderId(null);
+                            } else {
+                              setEditingAmountOrderId(ord.id);
+                              setEditAmountInr(String(ord.amountMinor / 100));
+                            }
+                          }}
+                          className="px-2.5 py-1 rounded-lg border border-stone-300 dark:border-white/15 text-xs font-medium text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-white/5"
+                        >
+                          Edit ₹ Amount
+                        </button>
+                      ) : null}
                     </div>
                   </div>
+
+                  {editingAmountOrderId === ord.id && (
+                    <div className="pt-2 flex flex-wrap items-center gap-2 border-t border-stone-200 dark:border-white/10">
+                      <span className="text-xs text-stone-500">
+                        Actual ₹ received in bank for this order:
+                      </span>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="1"
+                        value={editAmountInr}
+                        onChange={(e) => setEditAmountInr(e.target.value)}
+                        className="w-28 h-9 px-3 rounded-lg border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] font-mono text-xs text-stone-900 dark:text-stone-100"
+                      />
+                      <button
+                        type="button"
+                        disabled={actionOrderId === ord.id}
+                        onClick={() => handleSaveAdjustedAmount(ord)}
+                        className="h-9 px-3.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-semibold"
+                      >
+                        Save Verified ₹
+                      </button>
+                    </div>
+                  )}
 
                   {rejectingOrderId === ord.id && (
                     <div className="pt-2 flex flex-wrap items-center gap-2 border-t border-stone-200 dark:border-white/10">

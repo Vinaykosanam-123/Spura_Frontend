@@ -314,6 +314,7 @@ export interface ManualCheckoutDetails {
   upiId: string | null;
   upiPayeeName: string | null;
   upiDeepLink: string | null;
+  upiQrDataUrl?: string | null;
   upiQrImageUrl: string | null;
   bankAccount: {
     accountName: string | null;
@@ -344,6 +345,7 @@ export interface PaymentOrder {
   planId: string | null;
   providerOrderId: string;
   amountMinor: number;
+  reportedAmountMinor?: number | null;
   currency: string;
   state: 'pending' | 'submitted' | 'paid' | 'failed' | 'expired' | 'refunded' | string;
   paymentMethod?: 'upi' | 'qr' | 'bank_transfer' | string | null;

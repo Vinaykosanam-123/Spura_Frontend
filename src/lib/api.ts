@@ -358,6 +358,7 @@ export const api = {
     data: {
       paymentMethod?: 'upi' | 'qr' | 'bank_transfer';
       utrNumber: string;
+      paidAmountMinor?: number;
       payerName?: string | null;
       proofUrl?: string | null;
       studentNote?: string | null;
@@ -930,7 +931,7 @@ export const api = {
   },
   approveAdminOrder: (
     orderId: string,
-    data?: { utrNumber?: string; reviewNote?: string | null },
+    data?: { utrNumber?: string; verifiedAmountMinor?: number; reviewNote?: string | null },
   ) =>
     req<{
       alreadyPaid: boolean;
@@ -941,6 +942,17 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(data ?? {}),
     }),
+  adjustAdminOrderAmount: (
+    orderId: string,
+    data: { amountMinor: number; reason?: string | null },
+  ) =>
+    req<{ order: PaymentOrder }>(
+      `/api/v1/admin/orders/${encodeURIComponent(orderId)}/amount`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      },
+    ),
   rejectAdminOrder: (orderId: string, reason: string) =>
     req<{ order: PaymentOrder }>(
       `/api/v1/admin/orders/${encodeURIComponent(orderId)}/reject`,

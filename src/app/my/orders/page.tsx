@@ -54,6 +54,7 @@ export default function OrdersAndBillingPage() {
   // Manual UTR submission form state
   const [paymentMethod, setPaymentMethod] = useState<'upi' | 'qr' | 'bank_transfer'>('qr');
   const [utrNumber, setUtrNumber] = useState('');
+  const [paidAmountInr, setPaidAmountInr] = useState('');
   const [payerName, setPayerName] = useState('');
   const [proofUrl, setProofUrl] = useState('');
   const [studentNote, setStudentNote] = useState('');
@@ -94,6 +95,8 @@ export default function OrdersAndBillingPage() {
       setPaymentMethod(ord.paymentMethod);
     }
     setUtrNumber(ord.utrNumber ?? '');
+    const initialMinor = ord.reportedAmountMinor ?? ord.amountMinor;
+    setPaidAmountInr(initialMinor > 0 ? String(initialMinor / 100) : '');
     setPayerName(ord.payerName ?? '');
     setProofUrl(ord.proofUrl ?? '');
     setStudentNote(ord.studentNote ?? '');
@@ -151,6 +154,9 @@ export default function OrdersAndBillingPage() {
               if (active && seq === checkoutReqSeq.current) {
                 setActiveOrderId(chosenId);
                 setCheckoutInfo(session);
+                if (!matchedOrder?.reportedAmountMinor && session.amountMinor > 0) {
+                  setPaidAmountInr(String(session.amountMinor / 100));
+                }
               }
             })
             .catch((err: unknown) => {
@@ -189,6 +195,9 @@ export default function OrdersAndBillingPage() {
       if (seq === checkoutReqSeq.current) {
         setActiveOrderId(orderId);
         setCheckoutInfo(session);
+        if (!matched?.reportedAmountMinor && session.amountMinor > 0) {
+          setPaidAmountInr(String(session.amountMinor / 100));
+        }
       }
     } catch (e: unknown) {
       if (seq === checkoutReqSeq.current) {
@@ -206,6 +215,13 @@ export default function OrdersAndBillingPage() {
       return;
     }
 
+    const parsedPaidInr = Number(paidAmountInr.trim());
+    if (!Number.isFinite(parsedPaidInr) || parsedPaidInr <= 0) {
+      setError('Please enter the exact rupee amount you transferred.');
+      return;
+    }
+    const paidAmountMinor = Math.round(parsedPaidInr * 100);
+
     setError('');
     setSuccessMsg('');
     setSubmittingProof(true);
@@ -213,6 +229,7 @@ export default function OrdersAndBillingPage() {
       const { order } = await api.submitOrderProof(activeOrderId, {
         paymentMethod,
         utrNumber: cleanUtr,
+        paidAmountMinor,
         payerName: payerName.trim() || null,
         proofUrl: proofUrl.trim() || null,
         studentNote: studentNote.trim() || null,
@@ -329,15 +346,23 @@ export default function OrdersAndBillingPage() {
             <div className="md:col-span-5 space-y-4">
               <div className="rounded-2xl border border-stone-200 dark:border-white/10 bg-stone-50/70 dark:bg-[#0B0F15] p-4 text-center">
                 <p className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400 mb-3">
-                  Step 1 · Scan QR or Pay via UPI / Bank
+                  Step 1 · Scan Price-Locked QR ({formatPrice(checkoutInfo.amountMinor, checkoutInfo.currency)})
                 </p>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={manual?.upiQrImageUrl || '/api/v1/payments/qr-image'}
-                  alt="UPI Payment QR Code"
-                  className="mx-auto w-52 h-52 rounded-xl border border-stone-200 dark:border-white/15 object-contain bg-black p-1"
+                  src={
+                    manual?.upiQrDataUrl ||
+                    (activeOrderId
+                      ? `/api/v1/payments/orders/${encodeURIComponent(activeOrderId)}/qr-image`
+                      : manual?.upiQrImageUrl || '/api/v1/payments/qr-image')
+                  }
+                  alt="Dynamic Price-Locked UPI QR Code"
+                  className="mx-auto w-52 h-52 rounded-xl border border-stone-200 dark:border-white/15 object-contain bg-white p-1.5"
                 />
-                <p className="mt-2.5 text-xs text-stone-500 dark:text-stone-400">
+                <p className="mt-2.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                  ✓ Amount {formatPrice(checkoutInfo.amountMinor, checkoutInfo.currency)} pre-filled automatically on scan
+                </p>
+                <p className="mt-1 text-[11px] text-stone-500 dark:text-stone-400">
                   Works with PhonePe, GPay, Paytm, BHIM &amp; all UPI apps
                 </p>
                 {manual?.upiDeepLink && (
@@ -455,24 +480,45 @@ export default function OrdersAndBillingPage() {
                   </select>
                 </div>
 
-                <div>
-                  <label
-                    htmlFor="utr-input"
-                    className="block text-xs font-semibold text-stone-700 dark:text-stone-200 mb-1"
-                  >
-                    12-Digit UTR / Bank Reference Number <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    id="utr-input"
-                    type="text"
-                    required
-                    minLength={6}
-                    maxLength={64}
-                    placeholder="e.g. 434118920145"
-                    value={utrNumber}
-                    onChange={(e) => setUtrNumber(e.target.value)}
-                    className="w-full h-10 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] font-mono text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="utr-input"
+                      className="block text-xs font-semibold text-stone-700 dark:text-stone-200 mb-1"
+                    >
+                      12-Digit UTR / Bank Ref <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      id="utr-input"
+                      type="text"
+                      required
+                      minLength={6}
+                      maxLength={64}
+                      placeholder="e.g. 434118920145"
+                      value={utrNumber}
+                      onChange={(e) => setUtrNumber(e.target.value)}
+                      className="w-full h-10 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] font-mono text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="paid-amount-inr"
+                      className="block text-xs font-semibold text-stone-700 dark:text-stone-200 mb-1"
+                    >
+                      Exact Amount Paid (₹) <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      id="paid-amount-inr"
+                      type="number"
+                      step="0.01"
+                      min="1"
+                      required
+                      placeholder="2399"
+                      value={paidAmountInr}
+                      onChange={(e) => setPaidAmountInr(e.target.value)}
+                      className="w-full h-10 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] font-mono text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
                 </div>
 
                 <div>
