@@ -10,9 +10,20 @@ import { api } from '@/lib/api';
 import type { User } from '@/lib/types';
 
 const STUDENT_PREFIXES = ['/my', '/practice', '/bank', '/contests', '/visualize'];
+// Routes that hard-require a session. /bank, /contests and /visualize are public
+// lead magnets for signed-out visitors and only switch to the student shell once signed in.
+const AUTH_REQUIRED_PREFIXES = ['/my', '/practice'];
+
+function matchesPrefix(path: string, prefixes: readonly string[]): boolean {
+  return prefixes.some((p) => path === p || path.startsWith(`${p}/`));
+}
 
 function isStudentPath(path: string): boolean {
-  return STUDENT_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
+  return matchesPrefix(path, STUDENT_PREFIXES);
+}
+
+function isAuthRequiredPath(path: string): boolean {
+  return matchesPrefix(path, AUTH_REQUIRED_PREFIXES);
 }
 
 const TABS = [
@@ -666,21 +677,20 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     api
-      .me()
+      .meOptional()
       .then((res) => {
-        if (!cancelled) {
-          setUser(res.user ?? null);
-          setAuthChecked(true);
+        if (cancelled) return;
+        const nextUser = res.user ?? null;
+        setUser(nextUser);
+        setAuthChecked(true);
+        if (!nextUser && isAuthRequiredPath(pathname)) {
+          router.replace(`/login?next=${encodeURIComponent(pathname)}`);
         }
       })
-      .catch((err: unknown) => {
+      .catch(() => {
         if (!cancelled) {
           setUser(null);
           setAuthChecked(true);
-          const status = (err as { status?: number })?.status;
-          if (status === 401 && isStudentPath(pathname)) {
-            router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-          }
         }
       });
     return () => {
@@ -688,7 +698,12 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
     };
   }, [pathname, router]);
 
-  if (isStudentPath(pathname)) {
+  // Signed-out visitors on public lead-magnet routes (/visualize, /bank, /contests)
+  // get the marketing chrome instead of the student sidebar.
+  const useStudentShell =
+    isStudentPath(pathname) && (isAuthRequiredPath(pathname) || !authChecked || Boolean(user));
+
+  if (useStudentShell) {
     return (
       <StudentShell user={user} authChecked={authChecked}>
         {children}

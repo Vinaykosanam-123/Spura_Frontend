@@ -136,6 +136,12 @@ export const api = {
   logout: () => req<void>('/api/v1/auth/logout', { method: 'POST' }),
   logoutAll: () => req<void>('/api/v1/auth/logout-all', { method: 'POST' }),
   me: () => req<{ user: User }>('/api/v1/auth/me'),
+  /** Session probe for public pages: resolves `{ user: null }` instead of throwing 401. */
+  meOptional: () =>
+    req<{ user: User | null }>('/api/v1/auth/me?optional=1').catch((e: unknown) => {
+      if ((e as ApiError)?.status === 401) return { user: null };
+      throw e;
+    }),
   changePassword: (data: { currentPassword: string; newPassword: string }) =>
     req<{ message: string; revokedSessionsCount: number }>(
       '/api/v1/auth/password/change',

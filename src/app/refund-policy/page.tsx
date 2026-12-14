@@ -52,12 +52,17 @@ export default function RefundPolicyPage() {
 
         <div className="space-y-2">
           <h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">
-            3. Refund Processing &amp; Bank Settlement Timeline
+            3. Refund Processing &amp; Direct UPI / Bank Settlement Timeline
           </h2>
           <p>
             Approved refunds are initiated within <strong>48 hours</strong> of review directly to your original
-            payment method (UPI, card, wallet, or net banking via PayU). Depending on your issuing bank, funds
-            typically reflect in your account within <strong>5–7 business days</strong>.
+            <strong> UPI ID or Bank Account (IMPS / NEFT)</strong>. Depending on your issuing bank, funds
+            typically reflect in your account within <strong>2–5 business days</strong>.
+          </p>
+          <p>
+            <strong>Unverified or Duplicate UTR Protection:</strong> If a transfer cannot be matched to an active
+            seat or you accidentally transfer twice, SPURA refunds <strong>100% of the duplicate or unverified amount</strong>{' '}
+            once confirmed against our Canara Bank statement.
           </p>
         </div>
 

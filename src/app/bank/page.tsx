@@ -1,9 +1,9 @@
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { isForbidden, isUnauthorized, serverGet } from '@/lib/server';
 import Empty from '@/components/Empty';
 import BankRow, { type BankRowQ } from '@/components/BankRow';
 import ActivityCalendar from '@/components/ActivityCalendar';
+import EnrollmentPreview from '@/components/EnrollmentPreview';
 
 const DIFFS = ['easy', 'medium', 'hard'] as const;
 const PAGE_SIZE = 50;
@@ -32,16 +32,8 @@ export default async function BankPage({
     questions = qRes.questions;
     companies = cRes.companies;
   } catch (e) {
-    if (isUnauthorized(e)) redirect('/login');
-    if (isForbidden(e)) {
-      return (
-        <main className="max-w-xl mx-auto px-4 sm:px-6 py-24 text-center">
-          <h1 className="text-[24px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">Active enrollment required</h1>
-          <p className="mt-2 text-[15px] text-stone-600 dark:text-stone-400">Enroll in an open SPURA batch to unlock the 450+ curated problem bank and company sheets.</p>
-          <Link href="/courses" className="mt-6 inline-flex h-11 items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-5 text-sm text-stone-950 font-semibold transition-colors">Browse courses</Link>
-        </main>
-      );
-    }
+    if (isUnauthorized(e)) return <EnrollmentPreview variant="bank" signedIn={false} />;
+    if (isForbidden(e)) return <EnrollmentPreview variant="bank" signedIn />;
     return (
       <main className="max-w-xl mx-auto px-4 sm:px-6 py-24 text-center">
         <h1 className="text-[24px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">Bank is temporarily unavailable</h1>

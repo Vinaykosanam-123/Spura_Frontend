@@ -73,10 +73,9 @@ export default function AdminCommercePage() {
     setPaymentInstructions(cfg.paymentInstructions ?? '');
   };
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const [ordRes, invRes, refRes, notifRes, setRes] = await Promise.allSettled([
+  const queryCommerceApis = useCallback(
+    () =>
+      Promise.allSettled([
         api.adminOrders({
           ...(filterState ? { state: filterState } : {}),
           ...(searchQuery.trim() ? { q: searchQuery.trim() } : {}),
@@ -85,7 +84,15 @@ export default function AdminCommercePage() {
         api.adminRefunds(),
         api.adminNotifications({ limit: 20 }),
         api.adminPaymentSettings(),
-      ]);
+      ]),
+    [filterState, searchQuery],
+  );
+
+  const applyCommerceResults = useCallback(
+    (
+      results: Awaited<ReturnType<typeof queryCommerceApis>>,
+    ) => {
+      const [ordRes, invRes, refRes, notifRes, setRes] = results;
       if (ordRes.status === 'fulfilled') {
         const list = ordRes.value.orders ?? [];
         setOrders(list);
@@ -104,14 +111,33 @@ export default function AdminCommercePage() {
       if (refRes.status === 'fulfilled') setRefunds(refRes.value.refunds ?? []);
       if (notifRes.status === 'fulfilled') setNotifications(notifRes.value.notifications ?? []);
       if (setRes.status === 'fulfilled') applySettingsState(setRes.value.settings.effective);
+    },
+    [],
+  );
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const results = await queryCommerceApis();
+      applyCommerceResults(results);
     } finally {
       setLoading(false);
     }
-  }, [filterState, searchQuery]);
+  }, [queryCommerceApis, applyCommerceResults]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    queryCommerceApis()
+      .then((results) => {
+        if (active) applyCommerceResults(results);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [queryCommerceApis, applyCommerceResults]);
 
   const handleApprove = async (ord: AdminOrder) => {
     setError('');

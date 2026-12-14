@@ -86,11 +86,48 @@ export default async function CourseDetailPage({
 
       <div className="mt-4 flex items-start gap-3 flex-wrap">
         <h1 className="text-3xl font-bold text-stone-900 dark:text-stone-100">{course.course.title}</h1>
-        <span className="inline-flex items-center px-2.5 py-1 rounded-xl text-xs font-medium capitalize bg-amber-500/15 text-amber-400 border border-amber-500/25">
+        <span className="inline-flex items-center px-2.5 py-1 rounded-xl text-xs font-semibold capitalize bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
           {course.course.level} · {courseDurationLabel(course.course)}
         </span>
       </div>
-      <p className="mt-3 text-stone-600 dark:text-stone-400">{course.course.description}</p>
+      <p className="mt-3 text-stone-600 dark:text-stone-400 leading-relaxed">{course.course.description}</p>
+
+      {/* Language Clarity Banner */}
+      <div
+        className="mt-6 rounded-2xl border border-amber-500/30 bg-amber-500/[0.08] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        aria-label="Language and teaching medium"
+      >
+        <div className="space-y-1">
+          <p className="text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+            Language &amp; Teaching Medium
+          </p>
+          <p className="text-sm text-stone-800 dark:text-stone-200">
+            <strong>100% English</strong> code, slides, notes &amp; compiler IDE ·{' '}
+            <strong>Telugu + English</strong> live intuition &amp; memory walkthroughs so every student follows clearly.
+          </p>
+        </div>
+        <span className="shrink-0 inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-white/80 dark:bg-white/10 text-stone-800 dark:text-stone-100 border border-stone-200 dark:border-white/15">
+          Pan-India &amp; Bilingual Friendly
+        </span>
+      </div>
+
+      {/* Value & Trust Highlights */}
+      <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3" aria-label="Cohort highlights">
+        {[
+          { label: '100+ Live Hours', sub: 'Interactive evening classes' },
+          { label: '2-Year Replays', sub: '1080p HD on-demand access' },
+          { label: '450+ OA Sheet', sub: 'Company tracks + auto-judge' },
+          { label: '7-Day Refund', sub: 'Transparent refund guarantee' },
+        ].map((item) => (
+          <div
+            key={item.label}
+            className="rounded-xl border border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] p-3.5"
+          >
+            <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{item.label}</p>
+            <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">{item.sub}</p>
+          </div>
+        ))}
+      </div>
 
       <section className="mt-8" aria-label="What you will learn">
         <h2 className="text-xl font-semibold text-stone-900 dark:text-stone-100 mb-3">
@@ -99,7 +136,7 @@ export default async function CourseDetailPage({
         {outcomes.length === 0 ? (
           <p className="text-stone-500">Outcomes will be listed here.</p>
         ) : (
-          <ul className="list-disc pl-5 space-y-1 text-stone-700 dark:text-stone-300">
+          <ul className="list-disc pl-5 space-y-1.5 text-stone-700 dark:text-stone-300">
             {outcomes.map((o: string, i: number) => (
               <li key={i}>{o}</li>
             ))}
@@ -111,11 +148,41 @@ export default async function CourseDetailPage({
         <h2 className="text-xl font-semibold text-stone-900 dark:text-stone-100 mb-3">
           Open batches
         </h2>
+
+        {/* 2-Minute Direct UPI / Bank Enrollment Guide */}
+        <ol
+          className="mb-5 grid gap-3 sm:grid-cols-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.06] p-4 text-xs"
+          aria-label="How enrollment works"
+        >
+          <li>
+            <p className="font-bold text-emerald-700 dark:text-emerald-300">1. Create Account &amp; Lock Seat</p>
+            <p className="mt-1 text-stone-600 dark:text-stone-400">
+              Click Enroll below to sign up in 15 seconds and open your price-locked order.
+            </p>
+          </li>
+          <li>
+            <p className="font-bold text-emerald-700 dark:text-emerald-300">2. Scan UPI QR or Bank Transfer</p>
+            <p className="mt-1 text-stone-600 dark:text-stone-400">
+              Pay the exact fee via PhonePe, GPay, Paytm, or Canara Bank IMPS/NEFT — zero gateway surcharge.
+            </p>
+          </li>
+          <li>
+            <p className="font-bold text-emerald-700 dark:text-emerald-300">3. Paste 12-Digit UTR</p>
+            <p className="mt-1 text-stone-600 dark:text-stone-400">
+              Your seat locks instantly. Admin verifies within &lt;2 hours (9 AM–11 PM IST) &amp; issues your official invoice.
+            </p>
+          </li>
+        </ol>
+
         <BatchTable batches={course.batches} pricingPlans={course.pricingPlans} />
         <p className="mt-4 text-sm text-stone-500 dark:text-stone-400">
-          Select an open batch above to create an order and proceed to checkout, or view your{' '}
+          Select an open batch above to create an order and proceed to checkout, view your{' '}
           <Link href="/my/orders" className="underline underline-offset-4 hover:text-stone-900 dark:hover:text-white">
             orders and invoices
+          </Link>
+          , or read our{' '}
+          <Link href="/refund-policy" className="underline underline-offset-4 hover:text-stone-900 dark:hover:text-white">
+            7-day refund policy
           </Link>
           .
         </p>

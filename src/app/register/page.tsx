@@ -1,7 +1,7 @@
 'use client';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { api, type ApiError } from '@/lib/api';
 import SpuraLogo from '@/components/SpuraLogo';
 
@@ -17,8 +17,9 @@ function errMsg(e: unknown): string {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export default function RegisterPage() {
+function RegisterForm() {
   const r = useRouter();
+  const searchParams = useSearchParams();
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -27,6 +28,12 @@ export default function RegisterPage() {
   const [err, setErr] = useState('');
   const [verifiedMsg, setVerifiedMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const rawNext = searchParams.get('next');
+  const nextQuerySuffix =
+    rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.startsWith('/\\')
+      ? `?next=${encodeURIComponent(rawNext)}`
+      : '';
+  const isAutoEnroll = nextQuerySuffix.includes('autoEnroll');
 
   const getSafeNextPath = (): string => {
     if (typeof window === 'undefined') return '/my';
@@ -60,10 +67,18 @@ export default function RegisterPage() {
           </span>
         </div>
         <h1 className="text-2xl font-bold text-stone-900 dark:text-stone-100">Create your SPURA account</h1>
+        {isAutoEnroll && (
+          <p
+            className="mt-3 p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-800 dark:text-emerald-300 font-medium"
+            role="status"
+          >
+            Step 1 of 2 · Create your student account to lock your Batch 2.0 seat and open the price-locked UPI / Bank checkout.
+          </p>
+        )}
         <p className="mt-1 text-sm text-stone-500 dark:text-slate-400">
           Already registered?{' '}
           <Link
-            href="/login"
+            href={`/login${nextQuerySuffix}`}
             className="text-amber-500 hover:text-amber-400 font-semibold underline underline-offset-4"
           >
             Log in
@@ -226,5 +241,13 @@ export default function RegisterPage() {
         )}
       </div>
     </main>
+  );
+}
+
+export default function RegisterPage() {
+  return (
+    <Suspense fallback={<main className="flex-1 flex items-center justify-center px-4 py-12" />}>
+      <RegisterForm />
+    </Suspense>
   );
 }

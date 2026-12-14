@@ -11,7 +11,7 @@ function keyOf(d: Date): string {
   return localDateKey(d);
 }
 
-export default function ActivityCalendar() {
+export default function ActivityCalendar({ enrolled = true }: { enrolled?: boolean } = {}) {
   const [activity, setActivity] = useState<Record<string, ActivityDay> | null>(null);
   const [bank, setBank] = useState<Array<{ id: string; title: string; difficulty: string }>>([]);
   const [cursor, setCursor] = useState(() => {
@@ -37,10 +37,11 @@ export default function ActivityCalendar() {
         setActivity(merged);
       })
       .catch(() => {});
+    if (!enrolled) return;
     api.bankQuestions({ limit: 60 })
       .then((d) => setBank((d.questions ?? []).map((q) => ({ id: q.id, title: q.title, difficulty: q.difficulty }))))
       .catch(() => {});
-  }, []);
+  }, [enrolled]);
 
   const potdFor = (dateKey: string) => {
     if (bank.length === 0) return null;

@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { isUnauthorized, serverGet } from '@/lib/server';
 import PracticeSubNav from '@/components/PracticeSubNav';
 import Empty from '@/components/Empty';
+import EnrollmentPreview from '@/components/EnrollmentPreview';
 
 type Contest = {
   id: string; title: string; difficulty: string; durationMinutes: number;
@@ -49,15 +49,9 @@ export default async function ContestsPage() {
   try {
     ({ contests } = await serverGet<{ contests: Contest[] }>('/api/v1/me/contests'));
   } catch (e) {
-    if (isUnauthorized(e)) redirect('/login');
+    if (isUnauthorized(e)) return <EnrollmentPreview variant="contests" signedIn={false} />;
     if ((e as { status?: number })?.status === 403) {
-      return (
-        <main className="max-w-xl mx-auto px-4 sm:px-6 py-24 text-center">
-          <h1 className="text-[24px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">Active enrollment required</h1>
-          <p className="mt-2 text-[15px] text-stone-600 dark:text-stone-400">Enroll in an open SPURA batch to compete in live coding contests.</p>
-          <Link href="/courses" className="mt-6 inline-flex h-11 items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-5 text-sm text-stone-950 font-semibold">Browse courses</Link>
-        </main>
-      );
+      return <EnrollmentPreview variant="contests" signedIn />;
     }
     return (
       <main className="max-w-xl mx-auto px-4 sm:px-6 py-24 text-center">

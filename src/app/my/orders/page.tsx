@@ -264,6 +264,25 @@ export default function OrdersAndBillingPage() {
 
   const manual = checkoutInfo?.manualPayment;
   const hasPaidOrder = orders.some((o) => o.state === 'paid');
+  const submittedOrder = orders.find((o) => o.state === 'submitted') ?? null;
+  const utrDigits = utrNumber.replace(/\s+/g, '');
+  const utrLooksStandard = /^\d{12}$/.test(utrDigits);
+
+  const urgentMailto = (o: PaymentOrder) => {
+    const subject = `Urgent UTR verification · ${o.providerOrderId}`;
+    const body = [
+      'Hi SPURA team,',
+      '',
+      'Please verify my Batch 2.0 payment:',
+      `Order Ref: ${o.providerOrderId}`,
+      `UTR / Reference: ${o.utrNumber ?? '-'}`,
+      `Amount paid: ${formatPrice(o.reportedAmountMinor ?? o.amountMinor, o.currency)}`,
+      `Submitted: ${o.submittedAt ? formatDateTime(o.submittedAt) : '-'}`,
+      '',
+      'Thank you!',
+    ].join('\n');
+    return `mailto:info@spura.io?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  };
 
   return (
     <main className="mx-auto w-full max-w-4xl px-4 sm:px-6 py-10">
@@ -310,11 +329,106 @@ export default function OrdersAndBillingPage() {
         </div>
       )}
 
+      {submittedOrder && !checkoutInfo && (
+        <section
+          className="mt-6 card-calm rounded-2xl p-6 border-l-4 border-l-emerald-500"
+          aria-label="Verification progress"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                Seat reserved · Verification in progress
+              </p>
+              <h2 className="mt-1 text-lg font-semibold text-stone-900 dark:text-stone-50">
+                We&apos;re matching your transfer with our bank statement
+              </h2>
+              <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
+                Usually done within 2 hours (9:00 AM – 11:00 PM IST · overnight transfers by 10:00 AM IST). Your seat
+                will not expire while you wait.
+              </p>
+            </div>
+          </div>
+          <ol className="mt-5 grid gap-3 sm:grid-cols-3">
+            <li className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
+              <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">✓ Step 1 · Order created</p>
+              <p className="mt-1 text-xs font-mono text-stone-700 dark:text-stone-300 break-all">
+                {submittedOrder.providerOrderId}
+              </p>
+            </li>
+            <li className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5">
+              <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">✓ Step 2 · UTR submitted &amp; seat locked</p>
+              <p className="mt-1 text-xs text-stone-700 dark:text-stone-300">
+                <span className="font-mono">UTR {submittedOrder.utrNumber}</span> ·{' '}
+                {formatPrice(submittedOrder.reportedAmountMinor ?? submittedOrder.amountMinor, submittedOrder.currency)}
+              </p>
+              {submittedOrder.submittedAt && (
+                <p className="mt-0.5 text-[11px] text-stone-500">{formatDateTime(submittedOrder.submittedAt)}</p>
+              )}
+            </li>
+            <li className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5">
+              <p className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                <span className="inline-block h-2 w-2 mr-1.5 rounded-full bg-amber-500 animate-pulse align-middle" />
+                Step 3 · Admin verification
+              </p>
+              <p className="mt-1 text-xs text-stone-700 dark:text-stone-300">
+                Classroom, 450+ sheet &amp; invoice unlock automatically once verified.
+              </p>
+            </li>
+          </ol>
+          <div className="mt-5 flex flex-wrap gap-2.5">
+            <a
+              href={urgentMailto(submittedOrder)}
+              className="inline-flex h-9 items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-4 text-xs font-semibold text-stone-950 transition-colors"
+            >
+              Need it faster? Email admin with Order &amp; UTR
+            </a>
+            <Link
+              href="/coding?problem=two-sum&tab=diagram"
+              className="inline-flex h-9 items-center rounded-xl border border-stone-300 dark:border-white/15 px-4 text-xs font-semibold text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-white/5 transition-colors"
+            >
+              Try the free compiler while you wait →
+            </Link>
+            <Link
+              href="/visualize"
+              className="inline-flex h-9 items-center rounded-xl border border-stone-300 dark:border-white/15 px-4 text-xs font-semibold text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-white/5 transition-colors"
+            >
+              Explore 11 visualizers →
+            </Link>
+          </div>
+        </section>
+      )}
+
       {checkoutInfo && (
         <section
           className="mt-6 card-calm rounded-2xl p-6 border-l-4 border-l-amber-500 space-y-6"
           aria-label="Active checkout session"
         >
+          <div
+            className="grid gap-2 sm:grid-cols-3 rounded-xl border border-emerald-500/30 bg-emerald-500/[0.08] p-3 text-xs"
+            aria-label="Payment guarantees"
+          >
+            <p className="flex items-start gap-2 text-stone-800 dark:text-stone-200">
+              <span className="text-emerald-600 dark:text-emerald-400 font-bold">🔒</span>
+              <span>
+                <strong>Seat locked instantly</strong> when you submit your UTR — it never expires while we verify.
+              </span>
+            </p>
+            <p className="flex items-start gap-2 text-stone-800 dark:text-stone-200">
+              <span className="text-emerald-600 dark:text-emerald-400 font-bold">⏱</span>
+              <span>
+                <strong>Verified within 2 hours</strong> (9 AM – 11 PM IST · overnight by 10 AM IST).
+              </span>
+            </p>
+            <p className="flex items-start gap-2 text-stone-800 dark:text-stone-200">
+              <span className="text-emerald-600 dark:text-emerald-400 font-bold">₹</span>
+              <span>
+                <strong>Official invoice + 7-day refund.</strong>{' '}
+                <Link href="/refund-policy" className="underline underline-offset-2 hover:text-amber-600">
+                  Refund policy
+                </Link>
+              </span>
+            </p>
+          </div>
           <div className="flex items-start justify-between gap-4">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-amber-600 dark:text-amber-400">
@@ -468,15 +582,16 @@ export default function OrdersAndBillingPage() {
                   </label>
                   <select
                     id="pay-method"
+                    title="Payment method used"
                     value={paymentMethod}
                     onChange={(e) =>
                       setPaymentMethod(e.target.value as 'upi' | 'qr' | 'bank_transfer')
                     }
                     className="w-full h-10 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                   >
-                    <option value="qr">UPI QR Code Scan (PhonePe / GPay / Paytm)</option>
-                    <option value="upi">UPI ID Transfer (7075978078-2@ybl)</option>
-                    <option value="bank_transfer">Bank Transfer (Canara Bank IMPS / NEFT)</option>
+                    <option value="qr">UPI QR scan (PhonePe / GPay / Paytm)</option>
+                    <option value="upi">UPI ID transfer</option>
+                    <option value="bank_transfer">Bank transfer (IMPS / NEFT)</option>
                   </select>
                 </div>
 
@@ -497,8 +612,27 @@ export default function OrdersAndBillingPage() {
                       placeholder="e.g. 434118920145"
                       value={utrNumber}
                       onChange={(e) => setUtrNumber(e.target.value)}
+                      inputMode="text"
+                      autoComplete="off"
+                      aria-describedby="utr-help"
                       className="w-full h-10 px-3 rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#090C10] font-mono text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
                     />
+                    <p
+                      id="utr-help"
+                      className={`mt-1 text-[11px] ${
+                        utrDigits.length === 0
+                          ? 'text-stone-500 dark:text-stone-400'
+                          : utrLooksStandard
+                            ? 'text-emerald-600 dark:text-emerald-400'
+                            : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    >
+                      {utrDigits.length === 0
+                        ? 'Find it under “UTR / UPI Ref No.” in PhonePe, GPay, Paytm or your bank app.'
+                        : utrLooksStandard
+                          ? '✓ Looks like a valid 12-digit UPI / IMPS UTR'
+                          : `${utrDigits.length} characters · UPI/IMPS UTRs are usually 12 digits (NEFT refs may differ)`}
+                    </p>
                   </div>
                   <div>
                     <label
@@ -580,8 +714,14 @@ export default function OrdersAndBillingPage() {
                   disabled={submittingProof}
                   className="w-full inline-flex h-11 items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 px-5 text-sm font-bold text-stone-950 transition-colors disabled:opacity-50"
                 >
-                  {submittingProof ? 'Submitting UTR…' : 'Submit UTR for Admin Verification →'}
+                  {submittingProof ? 'Submitting UTR…' : 'Submit UTR & Lock My Seat →'}
                 </button>
+                <p className="text-center text-[11px] text-stone-500 dark:text-stone-400">
+                  You&apos;ll get an on-screen + email confirmation instantly. Questions?{' '}
+                  <a href="mailto:info@spura.io" className="underline underline-offset-2 hover:text-amber-600">
+                    info@spura.io
+                  </a>
+                </p>
               </div>
             </form>
           </div>
@@ -667,7 +807,7 @@ export default function OrdersAndBillingPage() {
                         </td>
                         <td className="px-4 py-3">
                           <span
-                            className={`inline-block text-xs font-semibold uppercase tracking-wide px-2.5 py-0.5 rounded-full ${stateBadgeClass(o.state)}`}
+                            className={`inline-block whitespace-nowrap text-xs font-semibold uppercase tracking-wide px-2.5 py-0.5 rounded-full ${stateBadgeClass(o.state)}`}
                           >
                             {stateLabel(o.state)}
                           </span>

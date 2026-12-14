@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, type ApiError } from '@/lib/api';
@@ -25,38 +25,114 @@ export default function BatchTable({
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
   const [enrolledBatchIds, setEnrolledBatchIds] = useState<Record<string, string>>({});
   const [ordersByBatchId, setOrdersByBatchId] = useState<Record<string, PaymentOrder>>({});
+  const [signedIn, setSignedIn] = useState<boolean | null>(null);
+  const autoEnrollHandled = useRef(false);
+  const batchesRef = useRef(batches);
+  const plansRef = useRef(pricingPlans);
+  useEffect(() => {
+    batchesRef.current = batches;
+    plansRef.current = pricingPlans;
+  }, [batches, pricingPlans]);
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled([api.enrollments(), api.myOrders()]).then(([enrRes, ordRes]) => {
-      if (!active) return;
-      if (enrRes.status === 'fulfilled') {
-        const now = Date.now();
-        const map: Record<string, string> = {};
-        for (const enr of enrRes.value.enrollments ?? ([] as Enrollment[])) {
-          if (
-            enr.state === 'active' &&
-            (!enr.accessExpiresAt || new Date(enr.accessExpiresAt).getTime() > now)
-          ) {
-            map[enr.batchId] = enr.id;
+    api
+      .meOptional()
+      .then(async (me) => {
+        if (!active) return;
+        if (!me.user) {
+          setSignedIn(false);
+          return;
+        }
+        const [enrRes, ordRes] = await Promise.allSettled([api.enrollments(), api.myOrders()]);
+        if (!active) return;
+        let enrolledMap: Record<string, string> = {};
+        let ordMap: Record<string, PaymentOrder> = {};
+        if (enrRes.status === 'fulfilled') {
+          const now = Date.now();
+          for (const enr of enrRes.value.enrollments ?? ([] as Enrollment[])) {
+            if (
+              enr.state === 'active' &&
+              (!enr.accessExpiresAt || new Date(enr.accessExpiresAt).getTime() > now)
+            ) {
+              enrolledMap = { ...enrolledMap, [enr.batchId]: enr.id };
+            }
+          }
+          setEnrolledBatchIds(enrolledMap);
+        }
+        if (ordRes.status === 'fulfilled') {
+          for (const ord of ordRes.value.orders ?? []) {
+            if (ord.batchId && !ordMap[ord.batchId] && ord.state !== 'refunded') {
+              ordMap = { ...ordMap, [ord.batchId]: ord };
+            }
+          }
+          setOrdersByBatchId(ordMap);
+        }
+        setSignedIn(true);
+
+        // Resume checkout automatically after signup/login (?autoEnroll=<batchId>).
+        if (!autoEnrollHandled.current && typeof window !== 'undefined') {
+          const params = new URLSearchParams(window.location.search);
+          const target = params.get('autoEnroll');
+          if (target) {
+            autoEnrollHandled.current = true;
+            const targetBatch = batchesRef.current.find((x) => x.id === target);
+            if (targetBatch && targetBatch.availableSeats > 0) {
+              if (enrolledMap[targetBatch.id]) {
+                router.push('/my/curriculum');
+                return;
+              }
+              const existingOrder = ordMap[targetBatch.id];
+              if (
+                existingOrder &&
+                (existingOrder.state === 'pending' ||
+                  existingOrder.state === 'submitted' ||
+                  existingOrder.state === 'failed')
+              ) {
+                router.push(
+                  existingOrder.state === 'submitted'
+                    ? '/my/orders'
+                    : `/my/orders?manualOrder=${encodeURIComponent(existingOrder.id)}`,
+                );
+                return;
+              }
+              setBusyBatchId(targetBatch.id);
+              try {
+                const defaultPlan = plansRef.current.find(
+                  (p) => p.active && (p.batchId === null || p.batchId === targetBatch.id),
+                );
+                const { order } = await api.createOrder({
+                  batchId: targetBatch.id,
+                  ...(defaultPlan ? { planId: defaultPlan.id } : {}),
+                });
+                params.delete('autoEnroll');
+                const q = params.toString();
+                window.history.replaceState({}, '', `${window.location.pathname}${q ? `?${q}` : ''}`);
+                if (active) {
+                  setCreatedOrderId(order.id);
+                  setStatusMsg(
+                    `Order ${order.providerOrderId} created (${formatPrice(order.amountMinor, order.currency)}). Opening QR / UPI / Bank payment screen…`,
+                  );
+                }
+                router.push(`/my/orders?manualOrder=${encodeURIComponent(order.id)}`);
+              } catch (e: unknown) {
+                if (!active) return;
+                const err = e as ApiError;
+                setErrorMsg(err?.message ?? 'Could not initiate enrollment order.');
+              } finally {
+                if (active) setBusyBatchId(null);
+              }
+            }
           }
         }
-        setEnrolledBatchIds(map);
-      }
-      if (ordRes.status === 'fulfilled') {
-        const ordMap: Record<string, PaymentOrder> = {};
-        for (const ord of ordRes.value.orders ?? []) {
-          if (ord.batchId && !ordMap[ord.batchId] && ord.state !== 'refunded') {
-            ordMap[ord.batchId] = ord;
-          }
-        }
-        setOrdersByBatchId(ordMap);
-      }
-    });
+      })
+      .catch(() => {
+        if (active) setSignedIn(false);
+      });
     return () => {
       active = false;
     };
-  }, []);
+  }, [router]);
 
   if (!batches || batches.length === 0) {
     return (
@@ -70,6 +146,20 @@ export default function BatchTable({
     setErrorMsg('');
     setStatusMsg('');
 
+    if (signedIn === false) {
+      const back =
+        typeof window !== 'undefined'
+          ? `${window.location.pathname}?autoEnroll=${encodeURIComponent(b.id)}`
+          : `/courses?autoEnroll=${encodeURIComponent(b.id)}`;
+      router.push(`/register?next=${encodeURIComponent(back)}`);
+      return;
+    }
+
+    if (enrolledBatchIds[b.id]) {
+      router.push('/my/curriculum');
+      return;
+    }
+
     const existingOrder = ordersByBatchId[b.id];
     if (
       existingOrder &&
@@ -77,7 +167,11 @@ export default function BatchTable({
         existingOrder.state === 'submitted' ||
         existingOrder.state === 'failed')
     ) {
-      router.push(`/my/orders?manualOrder=${encodeURIComponent(existingOrder.id)}`);
+      router.push(
+        existingOrder.state === 'submitted'
+          ? '/my/orders'
+          : `/my/orders?manualOrder=${encodeURIComponent(existingOrder.id)}`,
+      );
       return;
     }
 
@@ -102,7 +196,9 @@ export default function BatchTable({
       const err = e as ApiError;
       if (err?.status === 401) {
         const nextPath =
-          typeof window !== 'undefined' ? window.location.pathname : '/courses';
+          typeof window !== 'undefined'
+            ? `${window.location.pathname}?autoEnroll=${encodeURIComponent(b.id)}`
+            : '/courses';
         router.push(`/login?next=${encodeURIComponent(nextPath)}`);
         return;
       }

@@ -1556,8 +1556,27 @@ export default function Home() {
                   </span>
                 </div>
 
-                <div style={{ fontSize: "0.9rem", color: "var(--text-secondary)", marginBottom: "1.75rem", lineHeight: 1.5, marginTop: "0.75rem" }}>
-                  Flexible monthly installment option available at <strong>₹749/month</strong>. One-time enrollment grants immediate access to all live classes, 2-year HD recordings, the 480+ company problem sheet, contests, and visual compiler tools.
+                <div style={{ fontSize: "0.9rem", color: "var(--text-secondary)", marginBottom: "1.25rem", lineHeight: 1.55, marginTop: "0.75rem" }}>
+                  One-time Early Bird tuition — <strong>zero recurring charges or gateway markups</strong>. Your seat is reserved immediately upon UPI QR / Bank UTR submission with 2 full years of platform access, HD recordings, the 450+ company sheet, contests, and visual compiler tools.
+                </div>
+
+                <div
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.5rem",
+                    fontSize: "0.78rem",
+                    fontWeight: 600,
+                    color: "var(--text-primary)",
+                    backgroundColor: "var(--bg-surface-elevated)",
+                    border: "1px solid var(--border-subtle)",
+                    padding: "6px 12px",
+                    borderRadius: "8px",
+                    marginBottom: "1.25rem",
+                  }}
+                >
+                  <span>🌐</span>
+                  <span>100% English Code, Slides &amp; IDE • Telugu + English Live Intuition</span>
                 </div>
 
                 <Link
@@ -1583,8 +1602,13 @@ export default function Home() {
                   <span>Enroll in Batch 2.0 Now — {primaryPriceLabel}</span>
                 </Link>
 
-              <div style={{ textAlign: "center", fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                🔒 100% Secure Direct Payment • Scan UPI QR • UPI ID • Bank Transfer (IMPS/NEFT)
+              <div style={{ textAlign: "center", fontSize: "0.75rem", color: "var(--text-muted)", lineHeight: 1.6 }}>
+                🔒 100% Secure Direct Payment • Price-Locked UPI QR • UPI ID • Canara Bank (IMPS/NEFT)
+                <br />
+                ✓ Seat locked instantly on UTR submit ·{' '}
+                <Link href="/refund-policy" style={{ textDecoration: "underline", color: "var(--accent-amber)" }}>
+                  7-Day Refund Policy
+                </Link>
               </div>
             </div>
 

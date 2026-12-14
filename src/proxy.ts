@@ -14,11 +14,12 @@ export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const fullPath = `${pathname}${search}`;
   const isAuthPage = pathname === '/login' || pathname === '/register';
+  const isPublicPreview = pathname === '/bank' || pathname === '/contests';
   const isPrivilegedRoute = pathname.startsWith('/admin') || pathname.startsWith('/studio');
   const session = req.cookies.get(SESSION_COOKIE)?.value;
 
   if (!session) {
-    if (isAuthPage) {
+    if (isAuthPage || isPublicPreview) {
       return NextResponse.next();
     }
     const loginUrl = new URL('/login', req.url);
@@ -41,7 +42,7 @@ export async function proxy(req: NextRequest) {
     });
 
     if (meRes.status === 401 || meRes.status === 403) {
-      if (isAuthPage) {
+      if (isAuthPage || isPublicPreview) {
         const res = NextResponse.next();
         res.cookies.delete(SESSION_COOKIE);
         return res;

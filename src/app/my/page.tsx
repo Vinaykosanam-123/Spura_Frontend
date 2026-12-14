@@ -6,10 +6,11 @@ import type {
   CurriculumEntry,
   Enrollment,
   LiveClass,
+  PaymentOrder,
   Progress,
   User,
 } from '@/lib/types';
-import { formatDate, formatDuration } from '@/lib/format';
+import { formatDate, formatDateTime, formatDuration, formatPrice } from '@/lib/format';
 import Empty from '@/components/Empty';
 import ProgressBar from '@/components/ProgressBar';
 import ActivityCalendar from '@/components/ActivityCalendar';
@@ -32,7 +33,7 @@ async function load() {
     questionTitle?: string | null;
     questionSlug?: string | null;
   };
-  const [enr, cur, prog, ann, up, sub] = await Promise.all([
+  const [enr, cur, prog, ann, up, sub, ord] = await Promise.all([
     serverGet<{ enrollments: Enrollment[] }>('/api/v1/me/enrollments').catch(() => ({
       enrollments: [] as Enrollment[],
     })),
@@ -51,8 +52,11 @@ async function load() {
     serverGet<{ submissions: SubmissionRow[] }>('/api/v1/me/submissions?limit=50').catch(() => ({
       submissions: [] as SubmissionRow[],
     })),
+    serverGet<{ orders: PaymentOrder[] }>('/api/v1/me/orders').catch(() => ({
+      orders: [] as PaymentOrder[],
+    })),
   ]);
-  return { user, ...enr, ...cur, ...prog, ...ann, ...up, ...sub };
+  return { user, ...enr, ...cur, ...prog, ...ann, ...up, ...sub, ...ord };
 }
 
 function greetingFor(hour: number) {
@@ -96,8 +100,11 @@ export default async function Dashboard() {
       </main>
     );
   }
-  const { user, enrollments, curriculum, progress, announcements, live, submissions } = data;
+  const { user, enrollments, curriculum, progress, announcements, live, submissions, orders } = data;
   const active = enrollments.filter((e) => e.state === 'active');
+  const submittedOrder = (orders ?? []).find((o) => o.state === 'submitted') ?? null;
+  const unpaidOrder =
+    (orders ?? []).find((o) => o.state === 'pending' || o.state === 'failed') ?? null;
 
   type QueueItem = { id: string; title: string; course: string; module: string; durationSeconds?: number | null; type: string };
   const queue: QueueItem[] = [];
@@ -135,7 +142,9 @@ export default async function Dashboard() {
           </h1>
           <p className="mt-2 text-[15px] leading-relaxed text-stone-600 dark:text-stone-400">
             {active.length === 0
-              ? 'Your learning space is ready — once enrolled, your session plan will appear here.'
+              ? submittedOrder
+                ? 'Your Batch 2.0 seat is reserved — we’re verifying your UTR. Start practising with the free labs meanwhile.'
+                : 'Your learning space is ready — once enrolled, your session plan will appear here.'
               : nextLesson
                 ? `You're ${pct}% through · ${sessionMinutes} min planned for today · pick up where you left off.`
                 : `You're ${pct}% through · all caught up. Review or revisit a recording to stay sharp.`}
@@ -153,12 +162,76 @@ export default async function Dashboard() {
       <div className="min-w-0">
 
       {active.length === 0 ? (
-        <div className="mt-8">
-          <Empty
-            title="Access pending"
-            hint="You have no active enrollment yet. Browse our open batches or contact an admin to get enrolled — then this page becomes your daily session."
-            cta={{ label: 'Browse catalog', href: '/courses' }}
-          />
+        <div className="mt-8 space-y-5">
+          {submittedOrder ? (
+            <section
+              aria-label="Seat reserved"
+              className="card-calm rounded-2xl p-6 sm:p-8 border-l-4 border-l-emerald-500"
+            >
+              <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-emerald-700 dark:text-emerald-400">
+                Seat reserved · UTR verification in progress
+              </p>
+              <h2 className="mt-2 text-[22px] sm:text-[26px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">
+                Your Batch 2.0 seat is locked in.
+              </h2>
+              <p className="mt-2 text-[15px] leading-relaxed text-stone-600 dark:text-stone-400">
+                We received UTR <span className="font-mono font-semibold">{submittedOrder.utrNumber}</span> for{' '}
+                {formatPrice(submittedOrder.reportedAmountMinor ?? submittedOrder.amountMinor, submittedOrder.currency)}
+                {submittedOrder.submittedAt ? ` on ${formatDateTime(submittedOrder.submittedAt)}` : ''}. Verification
+                usually completes within 2 hours (9 AM – 11 PM IST). Your classroom, 450+ sheet and invoice unlock
+                automatically — no action needed.
+              </p>
+              <div className="mt-5 flex flex-col sm:flex-row gap-3">
+                <Link
+                  href="/my/orders"
+                  className="inline-flex h-11 items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 px-6 text-sm font-semibold text-stone-950 transition-colors"
+                >
+                  Track verification →
+                </Link>
+                <Link
+                  href="/coding?problem=two-sum&tab=diagram"
+                  className="inline-flex h-11 items-center justify-center rounded-xl border border-stone-200 dark:border-white/10 px-6 text-sm font-medium hover:bg-stone-50 dark:hover:bg-white/5 transition-colors"
+                >
+                  Open visual compiler
+                </Link>
+                <Link
+                  href="/visualize"
+                  className="inline-flex h-11 items-center justify-center rounded-xl border border-stone-200 dark:border-white/10 px-6 text-sm font-medium hover:bg-stone-50 dark:hover:bg-white/5 transition-colors"
+                >
+                  Explore 11 visualizers
+                </Link>
+              </div>
+            </section>
+          ) : unpaidOrder ? (
+            <section
+              aria-label="Complete enrollment"
+              className="card-calm rounded-2xl p-6 sm:p-8 border-l-4 border-l-amber-500"
+            >
+              <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-amber-700 dark:text-amber-400">
+                {unpaidOrder.state === 'failed' ? 'Action needed · resubmit UTR' : 'One step left'}
+              </p>
+              <h2 className="mt-2 text-[22px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">
+                Complete your Batch 2.0 enrollment
+              </h2>
+              <p className="mt-2 text-[15px] text-stone-600 dark:text-stone-400">
+                Order {unpaidOrder.providerOrderId} · {formatPrice(unpaidOrder.amountMinor, unpaidOrder.currency)}.
+                {unpaidOrder.state === 'failed' && unpaidOrder.reviewNote ? ` Reason: ${unpaidOrder.reviewNote}.` : ''}{' '}
+                Scan the price-locked QR, then submit your UTR to lock your seat.
+              </p>
+              <Link
+                href={`/my/orders?manualOrder=${encodeURIComponent(unpaidOrder.id)}`}
+                className="mt-5 inline-flex h-11 items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-6 text-sm font-semibold text-stone-950 transition-colors"
+              >
+                Resume QR / UPI checkout →
+              </Link>
+            </section>
+          ) : (
+            <Empty
+              title="Access pending"
+              hint="You have no active enrollment yet. Browse our open batches or contact an admin to get enrolled — then this page becomes your daily session."
+              cta={{ label: 'Browse catalog', href: '/courses' }}
+            />
+          )}
         </div>
       ) : (
         <>
@@ -237,7 +310,7 @@ export default async function Dashboard() {
       </div>
 
       <aside className="space-y-5 lg:sticky lg:top-20 lg:self-start">
-        <ActivityCalendar />
+        <ActivityCalendar enrolled={active.length > 0} />
       </aside>
       </div>
 

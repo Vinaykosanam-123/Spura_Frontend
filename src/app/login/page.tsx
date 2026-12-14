@@ -1,7 +1,7 @@
 'use client';
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { api, type ApiError } from '@/lib/api';
 import SpuraLogo from '@/components/SpuraLogo';
 
@@ -14,8 +14,9 @@ function errMsg(e: unknown): string {
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export default function LoginPage() {
+function LoginForm() {
   const r = useRouter();
+  const searchParams = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -29,13 +30,12 @@ export default function LoginPage() {
   const [resetNewPw, setResetNewPw] = useState('');
   const [resetMsg, setResetMsg] = useState('');
   const [resetErr, setResetErr] = useState('');
-  const [nextQuerySuffix] = useState(() => {
-    if (typeof window === 'undefined') return '';
-    const next = new URLSearchParams(window.location.search).get('next');
-    return next && next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\')
-      ? `?next=${encodeURIComponent(next)}`
+  const rawNext = searchParams.get('next');
+  const nextQuerySuffix =
+    rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') && !rawNext.startsWith('/\\')
+      ? `?next=${encodeURIComponent(rawNext)}`
       : '';
-  });
+  const isAutoEnroll = nextQuerySuffix.includes('autoEnroll');
 
   const performLogin = async (targetEmail: string, targetPassword: string) => {
     setErr('');
@@ -148,6 +148,14 @@ export default function LoginPage() {
           </span>
         </div>
         <h1 className="text-2xl font-bold text-stone-900 dark:text-stone-100">Log in to SPURA</h1>
+        {isAutoEnroll && (
+          <p
+            className="mt-3 p-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 text-xs text-emerald-800 dark:text-emerald-300 font-medium"
+            role="status"
+          >
+            Log in to continue straight to your Batch 2.0 UPI / Bank checkout.
+          </p>
+        )}
         <p className="mt-1 text-sm text-stone-500 dark:text-slate-400">
           No account yet?{' '}
           <Link
@@ -300,5 +308,13 @@ export default function LoginPage() {
         </div>
       </div>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<main className="flex-1 flex items-center justify-center px-4 py-12" />}>
+      <LoginForm />
+    </Suspense>
   );
 }

@@ -43,7 +43,10 @@ async function handleProxy(
     headers.set("origin", req.nextUrl.origin);
   }
 
-  const forwardedFor = req.headers.get("x-forwarded-for");
+  const forwardedFor =
+    req.headers.get("x-forwarded-for") ||
+    req.headers.get("x-real-ip") ||
+    req.headers.get("cf-connecting-ip");
   if (forwardedFor) headers.set("x-forwarded-for", forwardedFor);
   const forwardedProto = req.headers.get("x-forwarded-proto");
   if (forwardedProto) headers.set("x-forwarded-proto", forwardedProto);
