@@ -348,7 +348,7 @@ export default function Home() {
           LIVE
         </span>
         <span>
-          Batch 2.0 Admissions Open: 100+ Live Classes • Telugu &amp; English • 2-Year Replay • Early Bird at {primaryPriceLabel}
+          Batch 2.0 Admissions Open: 100+ Live Classes • Telugu &amp; English • 12-Month Replay • Early Bird at {primaryPriceLabel}
         </span>
         <a
           href="#batch-2"
@@ -464,7 +464,7 @@ export default function Home() {
             <span style={{ color: "var(--text-muted)" }}>•</span>
             <span style={{ color: "var(--accent-amber)", fontWeight: 600 }}>480+ Company Questions</span>
             <span style={{ color: "var(--text-muted)" }}>•</span>
-            <span style={{ color: "var(--text-secondary)" }}>2-Year Replay Access</span>
+            <span style={{ color: "var(--text-secondary)" }}>12-Month Replay Access</span>
           </div>
 
           <div
@@ -1561,7 +1561,7 @@ export default function Home() {
                 </div>
 
                 <div style={{ fontSize: "0.9rem", color: "var(--text-secondary)", marginBottom: "1.25rem", lineHeight: 1.55, marginTop: "0.75rem" }}>
-                  Choose <strong>Full Cohort ({primaryPriceLabel} one-time · 2-year access)</strong> or <strong>Monthly Plan (₹750/month)</strong> at checkout — zero gateway markups. Your seat is reserved immediately upon UPI QR / Bank UTR submission.
+                  Choose <strong>Full Cohort ({primaryPriceLabel} one-time · 12-month access)</strong> or <strong>Monthly Plan (₹750/month)</strong> at checkout — zero gateway markups. Your seat is reserved immediately upon UPI QR / Bank UTR submission.
                 </div>
 
                 <div
@@ -1635,7 +1635,7 @@ export default function Home() {
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                   <span style={{ color: "var(--accent-emerald)", fontWeight: 700 }}>✓</span>
-                  <span>2 Full Years Unlimited 1080p HD Recording Replay</span>
+                  <span>12 Months Unlimited 1080p HD Recording Replay</span>
                 </div>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
                   <span style={{ color: "var(--accent-emerald)", fontWeight: 700 }}>✓</span>

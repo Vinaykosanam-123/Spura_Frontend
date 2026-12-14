@@ -115,7 +115,7 @@ export default async function CourseDetailPage({
       <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3" aria-label="Cohort highlights">
         {[
           { label: '100+ Live Hours', sub: 'Interactive evening classes' },
-          { label: '2-Year Replays', sub: '1080p HD on-demand access' },
+          { label: '12-Month Replays', sub: '1080p HD on-demand access' },
           { label: '450+ OA Sheet', sub: 'Company tracks + auto-judge' },
           { label: '7-Day Refund', sub: 'Transparent refund guarantee' },
         ].map((item) => (

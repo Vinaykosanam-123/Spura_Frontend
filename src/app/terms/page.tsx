@@ -39,7 +39,7 @@ export default function TermsOfServicePage() {
           </h2>
           <p>
             Upon confirmed payment for an open batch, your enrollment activates immediately for the access
-            duration specified on your selected pricing plan (24 months by default unless stated otherwise).
+            duration specified on your selected pricing plan (12 months for Full Cohort or 1 month for Monthly unless stated otherwise).
             Access includes curriculum modules, live sessions, class recordings, and the Practice &amp; Company Bank.
           </p>
         </div>
