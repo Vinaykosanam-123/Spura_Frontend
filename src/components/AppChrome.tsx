@@ -32,7 +32,9 @@ const TABS = [
   { href: '/my/live', label: 'Live & Recordings', match: ['/my/live', '/my/recordings'] },
   { href: '/bank', label: 'Practice & 450+ Sheet', match: ['/practice', '/bank', '/contests'] },
   { href: '/visualize', label: 'DSA Visualizers', match: ['/visualize'] },
-  { href: '/my/settings', label: 'Account & Billing', match: ['/my/settings', '/my/orders', '/my/feedback'] },
+  { href: '/my/orders', label: 'Orders & Billing', match: ['/my/orders'] },
+  { href: '/my/settings', label: 'Settings', match: ['/my/settings'] },
+  { href: '/my/feedback', label: 'Support & Feedback', match: ['/my/feedback'] },
 ] as const;
 
 function getRoleBadge(roles?: string[]): string {
