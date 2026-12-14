@@ -88,11 +88,24 @@ export default function BatchTable({
                 return;
               }
               const existingOrder = ordMap[targetBatch.id];
+              const chosenPlan =
+                (requestedPlanId
+                  ? plansRef.current.find(
+                      (p) =>
+                        p.id === requestedPlanId &&
+                        p.active &&
+                        (p.batchId === null || p.batchId === targetBatch.id),
+                    )
+                  : null) ??
+                plansRef.current
+                  .filter((p) => p.active && (p.batchId === null || p.batchId === targetBatch.id))
+                  .sort((a, b) => b.amountMinor - a.amountMinor)[0];
+              const desiredAmount = chosenPlan?.amountMinor ?? targetBatch.tuitionAmountMinor;
               if (
                 existingOrder &&
-                (existingOrder.state === 'pending' ||
-                  existingOrder.state === 'submitted' ||
-                  existingOrder.state === 'failed')
+                (existingOrder.state === 'submitted' ||
+                  ((existingOrder.state === 'pending' || existingOrder.state === 'failed') &&
+                    existingOrder.amountMinor === desiredAmount))
               ) {
                 router.push(
                   existingOrder.state === 'submitted'
@@ -103,18 +116,6 @@ export default function BatchTable({
               }
               setBusyBatchId(targetBatch.id);
               try {
-                const chosenPlan =
-                  (requestedPlanId
-                    ? plansRef.current.find(
-                        (p) =>
-                          p.id === requestedPlanId &&
-                          p.active &&
-                          (p.batchId === null || p.batchId === targetBatch.id),
-                      )
-                    : null) ??
-                  plansRef.current
-                    .filter((p) => p.active && (p.batchId === null || p.batchId === targetBatch.id))
-                    .sort((a, b) => b.amountMinor - a.amountMinor)[0];
                 const { order } = await api.createOrder({
                   batchId: targetBatch.id,
                   ...(chosenPlan ? { planId: chosenPlan.id } : {}),
@@ -176,12 +177,20 @@ export default function BatchTable({
       return;
     }
 
+    const applicablePlan = pricingPlans.find(
+      (p) =>
+        p.id === selectedPlanId &&
+        p.active &&
+        (p.batchId === null || p.batchId === b.id),
+    );
+    const desiredAmount = applicablePlan?.amountMinor ?? b.tuitionAmountMinor;
+
     const existingOrder = ordersByBatchId[b.id];
     if (
       existingOrder &&
-      (existingOrder.state === 'pending' ||
-        existingOrder.state === 'submitted' ||
-        existingOrder.state === 'failed')
+      (existingOrder.state === 'submitted' ||
+        ((existingOrder.state === 'pending' || existingOrder.state === 'failed') &&
+          existingOrder.amountMinor === desiredAmount))
     ) {
       router.push(
         existingOrder.state === 'submitted'
@@ -193,12 +202,6 @@ export default function BatchTable({
 
     setBusyBatchId(b.id);
     try {
-      const applicablePlan = pricingPlans.find(
-        (p) =>
-          p.id === selectedPlanId &&
-          p.active &&
-          (p.batchId === null || p.batchId === b.id),
-      );
       const { order } = await api.createOrder({
         batchId: b.id,
         ...(applicablePlan ? { planId: applicablePlan.id } : {}),
@@ -337,6 +340,13 @@ export default function BatchTable({
             {batches.map((b) => {
               const enrolledId = enrolledBatchIds[b.id];
               const existingOrder = ordersByBatchId[b.id];
+              const displayAmount =
+                selectedPlan && (selectedPlan.batchId === null || selectedPlan.batchId === b.id)
+                  ? selectedPlan.amountMinor
+                  : b.tuitionAmountMinor;
+              const displayCurrency = selectedPlan?.currency ?? b.currency;
+              const samePlanOrder =
+                existingOrder && existingOrder.amountMinor === displayAmount ? existingOrder : null;
               return (
                 <tr key={b.id}>
                   <td className="px-4 py-3">
@@ -349,12 +359,7 @@ export default function BatchTable({
                     {formatDate(batchStart(b))} → {formatDate(batchEnd(b))}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap font-medium text-amber-600 dark:text-amber-400">
-                    {formatPrice(
-                      selectedPlan && (selectedPlan.batchId === null || selectedPlan.batchId === b.id)
-                        ? selectedPlan.amountMinor
-                        : b.tuitionAmountMinor,
-                      selectedPlan?.currency ?? b.currency,
-                    )}
+                    {formatPrice(displayAmount, displayCurrency)}
                   </td>
                   <td className="px-4 py-3">
                     <span
@@ -396,12 +401,12 @@ export default function BatchTable({
                       >
                         {busyBatchId === b.id
                           ? 'Creating order…'
-                          : existingOrder?.state === 'pending'
-                            ? 'Pay Now (QR / UPI / Bank) →'
-                            : existingOrder?.state === 'failed'
+                          : samePlanOrder?.state === 'pending'
+                            ? `Pay ${formatPrice(displayAmount, displayCurrency)} (QR / UPI) →`
+                            : samePlanOrder?.state === 'failed'
                               ? 'Resubmit UTR →'
                               : b.availableSeats > 0
-                                ? 'Enroll via UPI / Bank →'
+                                ? `Enroll via UPI / Bank (${formatPrice(displayAmount, displayCurrency)}) →`
                                 : 'Full'}
                       </button>
                     )}
