@@ -16,9 +16,13 @@ export default function BatchTable({
   pricingPlans?: PricingPlan[];
 }) {
   const router = useRouter();
+  const activePlans = pricingPlans
+    .filter((p) => p.active)
+    .sort((a, b) => b.amountMinor - a.amountMinor);
   const [selectedPlanId, setSelectedPlanId] = useState<string>(
-    pricingPlans.find((p) => p.active)?.id ?? '',
+    activePlans[0]?.id ?? '',
   );
+  const selectedPlan = activePlans.find((p) => p.id === selectedPlanId) ?? activePlans[0] ?? null;
   const [busyBatchId, setBusyBatchId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
@@ -70,10 +74,11 @@ export default function BatchTable({
         }
         setSignedIn(true);
 
-        // Resume checkout automatically after signup/login (?autoEnroll=<batchId>).
+        // Resume checkout automatically after signup/login (?autoEnroll=<batchId>&planId=<planId>).
         if (!autoEnrollHandled.current && typeof window !== 'undefined') {
           const params = new URLSearchParams(window.location.search);
           const target = params.get('autoEnroll');
+          const requestedPlanId = params.get('planId');
           if (target) {
             autoEnrollHandled.current = true;
             const targetBatch = batchesRef.current.find((x) => x.id === target);
@@ -98,14 +103,24 @@ export default function BatchTable({
               }
               setBusyBatchId(targetBatch.id);
               try {
-                const defaultPlan = plansRef.current.find(
-                  (p) => p.active && (p.batchId === null || p.batchId === targetBatch.id),
-                );
+                const chosenPlan =
+                  (requestedPlanId
+                    ? plansRef.current.find(
+                        (p) =>
+                          p.id === requestedPlanId &&
+                          p.active &&
+                          (p.batchId === null || p.batchId === targetBatch.id),
+                      )
+                    : null) ??
+                  plansRef.current
+                    .filter((p) => p.active && (p.batchId === null || p.batchId === targetBatch.id))
+                    .sort((a, b) => b.amountMinor - a.amountMinor)[0];
                 const { order } = await api.createOrder({
                   batchId: targetBatch.id,
-                  ...(defaultPlan ? { planId: defaultPlan.id } : {}),
+                  ...(chosenPlan ? { planId: chosenPlan.id } : {}),
                 });
                 params.delete('autoEnroll');
+                params.delete('planId');
                 const q = params.toString();
                 window.history.replaceState({}, '', `${window.location.pathname}${q ? `?${q}` : ''}`);
                 if (active) {
@@ -147,10 +162,11 @@ export default function BatchTable({
     setStatusMsg('');
 
     if (signedIn === false) {
+      const planSuffix = selectedPlanId ? `&planId=${encodeURIComponent(selectedPlanId)}` : '';
       const back =
         typeof window !== 'undefined'
-          ? `${window.location.pathname}?autoEnroll=${encodeURIComponent(b.id)}`
-          : `/courses?autoEnroll=${encodeURIComponent(b.id)}`;
+          ? `${window.location.pathname}?autoEnroll=${encodeURIComponent(b.id)}${planSuffix}`
+          : `/courses?autoEnroll=${encodeURIComponent(b.id)}${planSuffix}`;
       router.push(`/register?next=${encodeURIComponent(back)}`);
       return;
     }
@@ -216,26 +232,59 @@ export default function BatchTable({
 
   return (
     <div className="space-y-4">
-      {pricingPlans.length > 0 && (
-        <div className="flex flex-wrap items-center gap-3 p-4 rounded-xl border border-stone-200 dark:border-white/10 bg-stone-50/70 dark:bg-[#0F1319]">
-          <span className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-            Pricing plan:
-          </span>
-          <select
-            value={selectedPlanId}
-            onChange={(e) => setSelectedPlanId(e.target.value)}
-            aria-label="Select pricing plan"
-            className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-white/10 bg-white dark:bg-[#090C10] text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500"
-          >
-            <option value="">Standard batch tuition</option>
-            {pricingPlans
-              .filter((p) => p.active)
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {formatPrice(p.amountMinor, p.currency)} · {p.accessMonthsDefault} months access
-                </option>
-              ))}
-          </select>
+      {activePlans.length > 0 && (
+        <div className="space-y-2.5" role="radiogroup" aria-label="Choose payment option">
+          <p className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+            Choose your payment option
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {activePlans.map((p) => {
+              const isSelected = (selectedPlan?.id ?? '') === p.id;
+              const isMonthly = p.accessMonthsDefault <= 1;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  onClick={() => setSelectedPlanId(p.id)}
+                  className={`text-left rounded-xl p-4 border transition-all ${
+                    isSelected
+                      ? 'border-amber-500 bg-amber-500/10 ring-2 ring-amber-500/30'
+                      : 'border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] hover:border-amber-500/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                      {isMonthly ? 'Monthly Plan' : 'Full Cohort Plan'}
+                    </span>
+                    <span
+                      className={`text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${
+                        isMonthly
+                          ? 'bg-stone-200/80 dark:bg-white/10 text-stone-700 dark:text-stone-300'
+                          : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                      }`}
+                    >
+                      {isMonthly ? 'Flexible' : 'Best Value'}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xl font-extrabold text-amber-600 dark:text-amber-400">
+                    {formatPrice(p.amountMinor, p.currency)}
+                    {isMonthly ? (
+                      <span className="text-xs font-medium text-stone-500 dark:text-stone-400"> / month</span>
+                    ) : (
+                      <span className="text-xs font-medium text-stone-500 dark:text-stone-400"> one-time</span>
+                    )}
+                  </p>
+                  <p className="mt-1 text-xs text-stone-600 dark:text-stone-400">
+                    {isMonthly
+                      ? '1-month full access · pay monthly as you go'
+                      : `${p.accessMonthsDefault} months full access · all live classes, replays & 450+ OA bank`}
+                  </p>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -300,7 +349,12 @@ export default function BatchTable({
                     {formatDate(batchStart(b))} → {formatDate(batchEnd(b))}
                   </td>
                   <td className="px-4 py-3 whitespace-nowrap font-medium text-amber-600 dark:text-amber-400">
-                    {formatPrice(b.tuitionAmountMinor, b.currency)}
+                    {formatPrice(
+                      selectedPlan && (selectedPlan.batchId === null || selectedPlan.batchId === b.id)
+                        ? selectedPlan.amountMinor
+                        : b.tuitionAmountMinor,
+                      selectedPlan?.currency ?? b.currency,
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <span

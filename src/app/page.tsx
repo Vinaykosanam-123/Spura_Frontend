@@ -237,15 +237,19 @@ export default function Home() {
         if (first.title) setPrimaryCourseTitle(first.title);
         const detail = await api.courseDetail(first.slug).catch(() => null);
         if (!detail || cancelled) return;
+        const fullPlan =
+          detail.pricingPlans
+            ?.filter((p) => p.active)
+            .sort((a, b) => b.amountMinor - a.amountMinor)[0] ?? null;
         const minor =
-          detail.pricingPlans?.[0]?.amountMinor ??
+          fullPlan?.amountMinor ??
           detail.batches?.[0]?.tuitionAmountMinor ??
           null;
         if (typeof minor === "number" && minor > 0) {
           setPrimaryPriceLabel(
             new Intl.NumberFormat("en-IN", {
               style: "currency",
-              currency: detail.pricingPlans?.[0]?.currency || detail.batches?.[0]?.currency || "INR",
+              currency: fullPlan?.currency || detail.batches?.[0]?.currency || "INR",
               maximumFractionDigits: 0,
             }).format(minor / 100),
           );
@@ -1557,7 +1561,7 @@ export default function Home() {
                 </div>
 
                 <div style={{ fontSize: "0.9rem", color: "var(--text-secondary)", marginBottom: "1.25rem", lineHeight: 1.55, marginTop: "0.75rem" }}>
-                  One-time Early Bird tuition — <strong>zero recurring charges or gateway markups</strong>. Your seat is reserved immediately upon UPI QR / Bank UTR submission with 2 full years of platform access, HD recordings, the 450+ company sheet, contests, and visual compiler tools.
+                  Choose <strong>Full Cohort ({primaryPriceLabel} one-time · 2-year access)</strong> or <strong>Monthly Plan (₹750/month)</strong> at checkout — zero gateway markups. Your seat is reserved immediately upon UPI QR / Bank UTR submission.
                 </div>
 
                 <div
