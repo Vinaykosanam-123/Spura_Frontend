@@ -287,6 +287,8 @@ function CodingWorkspace({
   // Console / Output state
   const [showConsole, setShowConsole] = useState<boolean>(false);
   const [consoleTab, setConsoleTab] = useState<"testcase" | "result">("result");
+  const [consoleHeight, setConsoleHeight] = useState<number>(240);
+  const [isResizingConsole, setIsResizingConsole] = useState<boolean>(false);
   const [outputStdout, setOutputStdout] = useState<string>("");
   const [outputStderr, setOutputStderr] = useState<string>("");
   const [runVerdict, setRunVerdict] = useState<string | null>(null);
@@ -584,6 +586,8 @@ function CodingWorkspace({
     setIsTracing(true);
     setIsRunning(true);
     setActiveLeftTab("diagram");
+    setShowConsole(true);
+    setConsoleTab("result");
     const startTime = performance.now();
 
     try {
@@ -1847,18 +1851,66 @@ function CodingWorkspace({
             />
           </div>
 
-          {/* Bottom Console Drawer (LeetCode / CodeHelp style collapsible drawer) */}
+          {/* Bottom Console Drawer (Resizable LeetCode-style output panel) */}
           <div
             style={{
               display: "flex",
               flexDirection: "column",
+              flexShrink: 0,
               backgroundColor: "var(--bg-surface)",
               borderTop: "1px solid var(--border-subtle)",
-              maxHeight: showConsole ? "220px" : "36px",
-              transition: "max-height 0.2s ease",
+              height: showConsole ? `${consoleHeight}px` : "36px",
+              transition: isResizingConsole ? "none" : "height 0.15s ease",
               overflow: "hidden",
             }}
           >
+            {/* Drag-to-resize handle */}
+            {showConsole && (
+              <div
+                role="separator"
+                aria-orientation="horizontal"
+                aria-label="Drag to resize output console"
+                title="Drag up or down to resize output"
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  const startY = e.clientY;
+                  const startH = consoleHeight;
+                  setIsResizingConsole(true);
+                  const onMove = (ev: PointerEvent) => {
+                    const maxH = Math.max(260, Math.round(window.innerHeight * 0.65));
+                    const nextH = Math.min(maxH, Math.max(120, startH + (startY - ev.clientY)));
+                    setConsoleHeight(nextH);
+                  };
+                  const onUp = () => {
+                    setIsResizingConsole(false);
+                    window.removeEventListener("pointermove", onMove);
+                    window.removeEventListener("pointerup", onUp);
+                  };
+                  window.addEventListener("pointermove", onMove);
+                  window.addEventListener("pointerup", onUp);
+                }}
+                style={{
+                  height: "7px",
+                  cursor: "row-resize",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  backgroundColor: isResizingConsole ? "rgba(245, 158, 11, 0.25)" : "var(--bg-surface-elevated)",
+                  flexShrink: 0,
+                  userSelect: "none",
+                  touchAction: "none",
+                }}
+              >
+                <span
+                  style={{
+                    width: "36px",
+                    height: "3px",
+                    borderRadius: "999px",
+                    backgroundColor: isResizingConsole ? "var(--accent-amber)" : "var(--border-strong)",
+                  }}
+                />
+              </div>
+            )}
             {/* Console Toolbar */}
             <div
               style={{
