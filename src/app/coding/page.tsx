@@ -20,6 +20,19 @@ import { ArrayPointersDiagram } from "@/components/diagrams/ArrayPointersDiagram
 import { BinaryTreeDiagram } from "@/components/diagrams/BinaryTreeDiagram";
 import { StackQueueDiagram } from "@/components/diagrams/StackQueueDiagram";
 
+function buildStarterTemplate(title: string, lang: EditorLanguage): string {
+  switch (lang) {
+    case "python":
+      return `# ${title}\n# Write your solution below\n\ndef solve():\n    pass\n\nif __name__ == "__main__":\n    solve()\n`;
+    case "javascript":
+      return `// ${title}\n// Write your solution below\n\nfunction solve() {\n  \n}\n\nsolve();\n`;
+    case "cpp":
+      return `#include <bits/stdc++.h>\nusing namespace std;\n\n// ${title}\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    // Write your solution below\n\n    return 0;\n}\n`;
+    case "java":
+      return `import java.util.*;\n\n// ${title}\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Write your solution below\n\n        sc.close();\n    }\n}\n`;
+  }
+}
+
 function getDraftKey(probId: string, lang: EditorLanguage): string {
   return `spura_code_draft:${probId}:${lang}`;
 }
@@ -33,14 +46,14 @@ function getSavedDraftOrTemplate(prob: Problem, lang: EditorLanguage): string {
       // Ignore storage access errors
     }
   }
-  return prob.templates[lang];
+  return buildStarterTemplate(prob.title, lang);
 }
 
 function saveCodeDraft(prob: Problem, lang: EditorLanguage, nextCode: string): void {
   if (typeof window === "undefined") return;
   try {
     const key = getDraftKey(prob.id, lang);
-    if (!nextCode || nextCode === prob.templates[lang]) {
+    if (!nextCode || nextCode === buildStarterTemplate(prob.title, lang)) {
       window.localStorage.removeItem(key);
     } else {
       window.localStorage.setItem(key, nextCode);
@@ -216,7 +229,7 @@ function CodingWorkspace({
     return CURATED_PROBLEMS[0];
   });
   const [language, setLanguage] = useState<EditorLanguage>(validInitialLang);
-  const [code, setCode] = useState<string>(() => selectedProblem.templates[validInitialLang]);
+  const [code, setCode] = useState<string>(() => getSavedDraftOrTemplate(selectedProblem, validInitialLang));
   const [stdin, setStdin] = useState<string>(() => selectedProblem.defaultStdin);
   const [showProblemList, setShowProblemList] = useState(false);
   const [problemSearch, setProblemSearch] = useState("");
@@ -415,7 +428,7 @@ function CodingWorkspace({
               );
               if (target) {
                 setSelectedProblem(target);
-                setCode(target.templates[validInitialLang]);
+                setCode(getSavedDraftOrTemplate(target, validInitialLang));
                 setStdin(target.defaultStdin);
                 void hydrateProblemFromDb(target);
               }
@@ -1732,7 +1745,7 @@ function CodingWorkspace({
               <button
                 onClick={() => {
                   saveCodeDraft(selectedProblem, language, "");
-                  setCode(selectedProblem.templates[language]);
+                  setCode(buildStarterTemplate(selectedProblem.title, language));
                 }}
                 title="Reset starter template"
                 style={{
