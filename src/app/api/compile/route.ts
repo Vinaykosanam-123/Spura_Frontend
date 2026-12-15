@@ -255,6 +255,31 @@ export async function POST(req: Request) {
       );
     }
 
+    // In cloud deployments (e.g. Vercel Serverless where g++/javac are unavailable),
+    // forward C++/Java execution to the hardened Docker sandbox on our GCP backend.
+    const remoteBase = (
+      process.env.COMPILER_API_URL ||
+      process.env.API_INTERNAL_URL ||
+      ""
+    ).replace(/\/+$/, "");
+    if (remoteBase && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(remoteBase)) {
+      const upstream = await fetch(`${remoteBase}/playground/compile`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          ...(ip && ip !== "local" ? { "x-forwarded-for": ip } : {}),
+        },
+        body: JSON.stringify({ language, code, stdin }),
+        cache: "no-store",
+        signal: AbortSignal.timeout(18_000),
+      });
+      const data = await upstream.json().catch(() => ({
+        stdout: "",
+        error: { message: `Compiler sandbox returned HTTP ${upstream.status}.` },
+      }));
+      return NextResponse.json(data, { status: upstream.status });
+    }
+
     slotAcquired = await acquireCompileSlot();
     if (!slotAcquired) {
       return NextResponse.json(
