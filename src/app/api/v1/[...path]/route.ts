@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 export const dynamic = "force-dynamic";
+export const preferredRegion = "bom1";
 
 const FORWARDED_REQ_HEADERS = [
   "accept",

@@ -4,6 +4,8 @@ import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
+export const preferredRegion = "bom1";
+
 const MAX_OUTPUT_BYTES = 64 * 1024;
 const MAX_CODE_CHARS = 100_000;
 const MAX_STDIN_CHARS = 50_000;

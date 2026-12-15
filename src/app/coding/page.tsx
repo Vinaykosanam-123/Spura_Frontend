@@ -601,12 +601,10 @@ function CodingWorkspace({
       const verdict = res.error ? "Runtime Error" : "Accepted";
       setOutputStderr(res.error ? res.error.message : "");
       setRunVerdict(verdict);
-      recordRun(lang, verdict, res.steps?.length || 0, elapsed);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setOutputStderr(msg);
       setRunVerdict("Error");
-      recordRun(lang, "Error", 0, null);
     } finally {
       setIsTracing(false);
       setIsRunning(false);
@@ -640,12 +638,10 @@ function CodingWorkspace({
       const verdict = res.error ? "Runtime Error" : "Finished";
       setOutputStderr(res.error ? res.error.message : "");
       setRunVerdict(verdict);
-      recordRun(language, verdict, res.steps?.length || 0, elapsed);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setOutputStderr(msg);
       setRunVerdict("Error");
-      recordRun(language, "Error", 0, null);
     } finally {
       setIsRunning(false);
     }
@@ -1602,60 +1598,11 @@ function CodingWorkspace({
           {activeLeftTab === "submissions" && (
             <div style={{ flex: 1, padding: "1.5rem", overflowY: "auto", color: "var(--text-secondary)", fontSize: "0.85rem" }}>
               <div style={{ fontWeight: 600, color: "var(--text-primary)", marginBottom: "0.75rem" }}>
-                Session Run History ({runHistory.length})
-              </div>
-              {runHistory.length === 0 ? (
-                <p style={{ color: "var(--text-muted)", marginBottom: "1.5rem" }}>
-                  Your code executions and diagram trace runs in this session will appear here.
-                </p>
-              ) : (
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", marginBottom: "1.5rem" }}>
-                  {runHistory.map((item) => (
-                    <div
-                      key={item.id}
-                      style={{
-                        padding: "0.75rem 1rem",
-                        borderRadius: "8px",
-                        backgroundColor: "var(--bg-code)",
-                        border: "1px solid var(--border-subtle)",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "space-between",
-                        gap: "0.75rem",
-                      }}
-                    >
-                      <div>
-                        <div style={{ fontWeight: 600, color: "var(--text-primary)" }}>{item.problemTitle}</div>
-                        <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                          {item.language.toUpperCase()} • {item.timeLabel}
-                          {item.stepsCount > 0 ? ` • ${item.stepsCount} diagram steps` : ""}
-                        </div>
-                      </div>
-                      <div style={{ textAlign: "right" }}>
-                        <span
-                          style={{
-                            fontSize: "0.75rem",
-                            fontWeight: 700,
-                            color: item.verdict === "Accepted" || item.verdict === "Finished" ? "var(--accent-emerald)" : "var(--accent-rose)",
-                          }}
-                        >
-                          {item.verdict}
-                        </span>
-                        {item.durationMs !== null && (
-                          <div style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>{item.durationMs} ms</div>
-                        )}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div style={{ fontWeight: 600, color: "var(--text-primary)", marginBottom: "0.75rem" }}>
-                Database Judge Submissions ({dbSubmissions.length})
+                Submissions ({dbSubmissions.length})
               </div>
               {dbSubmissions.length === 0 ? (
                 <p style={{ color: "var(--text-muted)" }}>
-                  Click &quot;Submit&quot; in the toolbar while signed in to grade your solution against hidden test cases and save it to PostgreSQL.
+                  No submissions yet. Click &quot;Submit&quot; in the toolbar to grade your solution against hidden test cases — regular &quot;Run&quot; tests are not recorded here.
                 </p>
               ) : (
                 <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
@@ -1786,7 +1733,7 @@ function CodingWorkspace({
                 {isRunning ? "Running..." : "Run"}
               </button>
 
-              {selectedProblem.dbId && (
+              {selectedProblem.dbId ? (
                 <button
                   onClick={handleSubmitToDatabase}
                   disabled={isSubmitting || isRunning}
@@ -1803,6 +1750,31 @@ function CodingWorkspace({
                   }}
                 >
                   {isSubmitting ? "Judging..." : "Submit"}
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    setShowConsole(true);
+                    setConsoleTab("result");
+                    setOutputStdout("");
+                    setOutputStderr(
+                      "Graded Submit (hidden test cases & 450+ Company OA Sheet) unlocks with an active Batch 2.0 enrollment. Visit /courses/complete-placement-batch-2 or check /my/orders if your UTR is pending verification."
+                    );
+                    setRunVerdict("Enrollment Required");
+                  }}
+                  title="Enroll in Batch 2.0 to unlock graded Submit & hidden test cases"
+                  style={{
+                    padding: "5px 12px",
+                    backgroundColor: "rgba(16, 185, 129, 0.08)",
+                    border: "1px solid rgba(16, 185, 129, 0.3)",
+                    color: "var(--accent-emerald)",
+                    borderRadius: "var(--radius-sm)",
+                    fontSize: "0.8rem",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  🔒 Submit
                 </button>
               )}
 
