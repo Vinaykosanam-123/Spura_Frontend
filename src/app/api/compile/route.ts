@@ -265,11 +265,13 @@ export async function POST(req: Request) {
       ""
     ).replace(/\/+$/, "");
     if (remoteBase && !/^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(remoteBase)) {
+      const sharedSecret = process.env.PLAYGROUND_SHARED_SECRET?.trim();
       const upstream = await fetch(`${remoteBase}/playground/compile`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
           ...(ip && ip !== "local" ? { "x-forwarded-for": ip } : {}),
+          ...(sharedSecret ? { "x-playground-secret": sharedSecret } : {}),
         },
         body: JSON.stringify({ language, code, stdin }),
         cache: "no-store",
