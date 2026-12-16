@@ -70,6 +70,14 @@ async function getPyodide(onProgress?: (msg: string) => void): Promise<PyodideIn
 }
 
 /**
+ * Warm up Pyodide in the background after page mount so the student's first Python 3 run is instant.
+ */
+export function preloadPythonRuntime(): void {
+  if (typeof window === "undefined") return;
+  void getPyodide().catch(() => undefined);
+}
+
+/**
  * Execute and trace code for either Python or JavaScript.
  */
 export async function executeAndTrace(
