@@ -131,17 +131,7 @@ interface MonacoEditorHandle {
   revealLineInCenterIfOutsideViewport: (lineNumber: number) => void;
 }
 
-interface RunHistoryItem {
-  id: number;
-  timeLabel: string;
-  problemTitle: string;
-  language: EditorLanguage;
-  verdict: string;
-  stepsCount: number;
-  durationMs: number | null;
-}
-
-interface DbSubmissionItem {
+type DbSubmissionItem = {
   id: string;
   questionTitle?: string;
   questionSlug?: string;
@@ -212,7 +202,7 @@ function CodingWorkspace({
   initialTab: string | null;
 }) {
   const validInitialLang: EditorLanguage =
-    initialLang === "javascript" || initialLang === "cpp" || initialLang === "java" || initialLang === "python"
+    initialLang === "cpp" || initialLang === "java" || initialLang === "python"
       ? initialLang
       : "python";
   const [problemsList, setProblemsList] = useState<Problem[]>(CURATED_PROBLEMS);
@@ -294,7 +284,6 @@ function CodingWorkspace({
   const [runVerdict, setRunVerdict] = useState<string | null>(null);
   const [executionTimeMs, setExecutionTimeMs] = useState<number | null>(null);
   const [isRunning, setIsRunning] = useState<boolean>(false);
-  const [runHistory, setRunHistory] = useState<RunHistoryItem[]>([]);
 
   // Editor ref
   const editorRef = useRef<MonacoEditorHandle | null>(null);
@@ -531,22 +520,6 @@ function CodingWorkspace({
     editorRef.current.revealLineInCenterIfOutsideViewport(line);
   }, [traceResult, currentStepIndex]);
 
-  // Run and Animate Diagram: Executes code and immediately focuses Diagram tab!
-  const recordRun = (lang: EditorLanguage, verdict: string, stepsCount: number, durationMs: number | null) => {
-    setRunHistory((prev) => [
-      {
-        id: Date.now(),
-        timeLabel: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }),
-        problemTitle: selectedProblem.title,
-        language: lang,
-        verdict,
-        stepsCount,
-        durationMs,
-      },
-      ...prev.slice(0, 19),
-    ]);
-  };
-
   const findFirstActiveDiagramStep = (steps: TraceStep[], preferredType: DiagramType): number => {
     if (!steps || steps.length === 0) return 0;
     for (let i = 0; i < steps.length; i++) {
@@ -593,7 +566,7 @@ function CodingWorkspace({
     try {
       const res = await executeAndTrace(lang, source, stdin, { trace: true });
       const elapsed = Math.round(performance.now() - startTime);
-      setExecutionTimeMs(elapsed);
+      setExecutionTimeMs(typeof res.runtimeMs === "number" ? res.runtimeMs : elapsed);
       setTraceResult(res);
       const initialStep = findFirstActiveDiagramStep(res.steps || [], selectedProblem.diagramType);
       setCurrentStepIndex(initialStep);
@@ -615,7 +588,7 @@ function CodingWorkspace({
     if (language !== "python" && language !== "javascript") {
       setActiveLeftTab("diagram");
       setDiagramNotice(
-        `Live step-by-step diagram tracing currently executes Python 3 or JavaScript. Click "Run" to execute ${language.toUpperCase()} output in the console, or switch to Python 3 / JavaScript to watch memory pointers step.`
+        `Live step-by-step diagram tracing runs in Python 3. Click "Run" to execute ${language.toUpperCase()} output in the console, or switch to Python 3 to watch memory pointers step.`
       );
       return;
     }
@@ -633,7 +606,7 @@ function CodingWorkspace({
     try {
       const res = await executeAndTrace(language, code, stdin, { trace: false });
       const elapsed = Math.round(performance.now() - startTime);
-      setExecutionTimeMs(elapsed);
+      setExecutionTimeMs(typeof res.runtimeMs === "number" ? res.runtimeMs : elapsed);
       setOutputStdout(res.stdout);
       const verdict = res.error ? "Runtime Error" : "Finished";
       setOutputStderr(res.error ? res.error.message : "");
@@ -741,7 +714,6 @@ function CodingWorkspace({
           : "";
       const scoreInfo = finalSub.score != null ? `Score: ${finalSub.score}%\n` : "";
       setOutputStdout(`${passedInfo}${scoreInfo}Verdict: ${verdictPretty}`);
-      recordRun(language, verdictPretty, 0, finalSub.runtimeMs ?? null);
 
       if (verdictRaw === "accepted") {
         recordActivity({ solves: 1 });
@@ -1302,7 +1274,7 @@ function CodingWorkspace({
                   <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", textAlign: "center", gap: "0.85rem", color: "var(--text-muted)", padding: "1.5rem" }}>
                     <div style={{ fontSize: "1.5rem", color: "var(--brand-primary)" }}>✦</div>
                     <div style={{ fontWeight: 600, fontSize: "0.95rem", color: "var(--text-primary)" }}>
-                      {diagramNotice ? "Python 3 / JavaScript Diagram Tracer" : "Interactive Diagram Ready"}
+                      {diagramNotice ? "Python 3 Diagram Tracer" : "Interactive Diagram Ready"}
                     </div>
                     <p style={{ fontSize: "0.85rem", maxWidth: "360px", lineHeight: 1.55, color: diagramNotice ? "var(--accent-amber)" : "var(--text-muted)" }}>
                       {diagramNotice ||
@@ -1688,7 +1660,6 @@ function CodingWorkspace({
                 }}
               >
                 <option value="python">Python 3 (Visual Trace)</option>
-                <option value="javascript">JavaScript (Visual Trace)</option>
                 <option value="cpp">C++ (G++ 14 • Fast Run)</option>
                 <option value="java">Java (JDK 21 • Fast Run)</option>
               </select>

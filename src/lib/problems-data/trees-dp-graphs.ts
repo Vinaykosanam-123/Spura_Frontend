@@ -644,7 +644,7 @@ public class Main {
     diagramType: "array_pointers",
     description: `Write any code here. The live diagram panel automatically detects arrays + pointers, Linked Lists, Binary Trees, and Stacks in real time!`,
     examples: [],
-    constraints: ["Python 3.12 & JavaScript live execution"],
+    constraints: ["Python 3.12, C++ & Java live execution"],
     defaultStdin: "",
     templates: {
       python: `def bubbleSort(arr):

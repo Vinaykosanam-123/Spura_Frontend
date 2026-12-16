@@ -34,6 +34,7 @@ export type TraceResult = {
   stdout: string;
   error: { message: string; line?: number } | null;
   truncated: boolean;
+  runtimeMs?: number;
 };
 
 export type VisualLanguage = "python" | "javascript";
