@@ -4,7 +4,7 @@ import React, { Suspense, useState, useEffect, useRef } from "react";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { CURATED_PROBLEMS, type DiagramType, type Problem } from "@/lib/problems";
-import { executeAndTrace } from "@/lib/trace/runner";
+import { executeAndTrace, preloadPythonRuntime } from "@/lib/trace/runner";
 import type { TraceResult, TraceStep } from "@/lib/trace/types";
 import { recordActivity } from "@/lib/activity";
 import {
@@ -288,6 +288,13 @@ function CodingWorkspace({
   // Editor ref
   const editorRef = useRef<MonacoEditorHandle | null>(null);
   const decorationsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      preloadPythonRuntime();
+    }, 400);
+    return () => clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (!showProblemList) return;
