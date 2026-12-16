@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { CURATED_PROBLEMS, type DiagramType, type Problem } from "@/lib/problems";
 import { executeAndTrace, preloadPythonRuntime } from "@/lib/trace/runner";
+import { buildSmartStarterTemplate } from "@/lib/starter-template";
 import type { TraceResult, TraceStep } from "@/lib/trace/types";
 import { recordActivity } from "@/lib/activity";
 import {
@@ -20,17 +21,8 @@ import { ArrayPointersDiagram } from "@/components/diagrams/ArrayPointersDiagram
 import { BinaryTreeDiagram } from "@/components/diagrams/BinaryTreeDiagram";
 import { StackQueueDiagram } from "@/components/diagrams/StackQueueDiagram";
 
-function buildStarterTemplate(title: string, lang: EditorLanguage): string {
-  switch (lang) {
-    case "python":
-      return `# ${title}\n# Write your solution below\n\ndef solve():\n    pass\n\nif __name__ == "__main__":\n    solve()\n`;
-    case "javascript":
-      return `// ${title}\n// Write your solution below\n\nfunction solve() {\n  \n}\n\nsolve();\n`;
-    case "cpp":
-      return `#include <bits/stdc++.h>\nusing namespace std;\n\n// ${title}\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    // Write your solution below\n\n    return 0;\n}\n`;
-    case "java":
-      return `import java.util.*;\n\n// ${title}\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        // Write your solution below\n\n        sc.close();\n    }\n}\n`;
-  }
+function buildStarterTemplate(title: string, lang: EditorLanguage, sampleStdin?: string | null): string {
+  return buildSmartStarterTemplate(title, lang, sampleStdin);
 }
 
 function getDraftKey(probId: string, lang: EditorLanguage): string {
@@ -46,14 +38,14 @@ function getSavedDraftOrTemplate(prob: Problem, lang: EditorLanguage): string {
       // Ignore storage access errors
     }
   }
-  return buildStarterTemplate(prob.title, lang);
+  return buildStarterTemplate(prob.title, lang, prob.defaultStdin);
 }
 
 function saveCodeDraft(prob: Problem, lang: EditorLanguage, nextCode: string): void {
   if (typeof window === "undefined") return;
   try {
     const key = getDraftKey(prob.id, lang);
-    if (!nextCode || nextCode === buildStarterTemplate(prob.title, lang)) {
+    if (!nextCode || nextCode === buildStarterTemplate(prob.title, lang, prob.defaultStdin)) {
       window.localStorage.removeItem(key);
     } else {
       window.localStorage.setItem(key, nextCode);
@@ -342,6 +334,13 @@ function CodingWorkspace({
         const isMatch = curr.slug === hydrated.slug || curr.id === hydrated.id;
         if (isMatch && hydrated.defaultStdin) {
           setStdin((prevStdin) => (prevStdin ? prevStdin : hydrated.defaultStdin));
+          setCode((prevCode) => {
+            const generic = buildStarterTemplate(curr.title, language, curr.defaultStdin);
+            if (!prevCode || prevCode === generic) {
+              return getSavedDraftOrTemplate(hydrated, language);
+            }
+            return prevCode;
+          });
         }
         return isMatch ? hydrated : curr;
       });
@@ -1674,7 +1673,7 @@ function CodingWorkspace({
               <button
                 onClick={() => {
                   saveCodeDraft(selectedProblem, language, "");
-                  setCode(buildStarterTemplate(selectedProblem.title, language));
+                  setCode(buildStarterTemplate(selectedProblem.title, language, selectedProblem.defaultStdin));
                 }}
                 title="Reset starter template"
                 style={{
