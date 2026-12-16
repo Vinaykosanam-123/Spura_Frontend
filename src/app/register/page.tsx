@@ -121,9 +121,7 @@ function RegisterForm() {
             setBusy(true);
             try {
               await api.register(cleanName, cleanEmail, password);
-              // Trigger verification email in the background (no-op if log provider)
-              api.requestVerifyEmail(cleanEmail).catch(() => {});
-              // Validate the created session & user account via /api/v1/auth/me
+              // Backend automatically dispatches the 1-click verification email on signup.
               const verified = await api.me();
               if (!verified?.user?.id) {
                 throw new Error('Account created, but session validation failed. Please log in.');
