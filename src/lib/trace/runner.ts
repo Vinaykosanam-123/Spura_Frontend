@@ -122,12 +122,14 @@ export async function executeAndTrace(
       const data = (await res.json()) as {
         stdout?: string;
         error?: { message: string; line?: number } | null;
+        runtimeMs?: number;
       };
       return {
         steps: [],
         stdout: data.stdout ?? "",
         error: data.error ?? null,
         truncated: false,
+        runtimeMs: typeof data.runtimeMs === "number" ? data.runtimeMs : undefined,
       };
     } catch (err: unknown) {
       return {

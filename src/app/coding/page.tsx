@@ -593,7 +593,7 @@ function CodingWorkspace({
     try {
       const res = await executeAndTrace(lang, source, stdin, { trace: true });
       const elapsed = Math.round(performance.now() - startTime);
-      setExecutionTimeMs(elapsed);
+      setExecutionTimeMs(typeof res.runtimeMs === "number" ? res.runtimeMs : elapsed);
       setTraceResult(res);
       const initialStep = findFirstActiveDiagramStep(res.steps || [], selectedProblem.diagramType);
       setCurrentStepIndex(initialStep);
@@ -633,7 +633,7 @@ function CodingWorkspace({
     try {
       const res = await executeAndTrace(language, code, stdin, { trace: false });
       const elapsed = Math.round(performance.now() - startTime);
-      setExecutionTimeMs(elapsed);
+      setExecutionTimeMs(typeof res.runtimeMs === "number" ? res.runtimeMs : elapsed);
       setOutputStdout(res.stdout);
       const verdict = res.error ? "Runtime Error" : "Finished";
       setOutputStderr(res.error ? res.error.message : "");
@@ -1688,7 +1688,6 @@ function CodingWorkspace({
                 }}
               >
                 <option value="python">Python 3 (Visual Trace)</option>
-                <option value="javascript">JavaScript (Visual Trace)</option>
                 <option value="cpp">C++ (G++ 14 • Fast Run)</option>
                 <option value="java">Java (JDK 21 • Fast Run)</option>
               </select>
