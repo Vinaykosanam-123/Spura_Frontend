@@ -528,33 +528,42 @@ function CodingWorkspace({
 
   const findFirstActiveDiagramStep = (steps: TraceStep[], preferredType: DiagramType): number => {
     if (!steps || steps.length === 0) return 0;
-    for (let i = 0; i < steps.length; i++) {
-      const s = steps[i];
-      if (!s || !s.heap) continue;
-      if (preferredType === "linked_list" && extractLinkedLists(s, s.heap).length > 0) return i;
-      if (preferredType === "binary_tree" && extractBinaryTrees(s, s.heap).length > 0) return i;
-      if (preferredType === "stack" && extractStacks(s, s.heap).length > 0) return i;
-      if (preferredType === "array_pointers" && extractArraysWithPointers(s, s.heap).length > 0) return i;
-      if (
-        preferredType === "graph" &&
-        (extractArraysWithPointers(s, s.heap).length > 0 ||
-          extractStacks(s, s.heap).length > 0 ||
-          extractLinkedLists(s, s.heap).length > 0 ||
-          extractBinaryTrees(s, s.heap).length > 0)
-      ) {
-        return i;
+
+    const hasDiagram = (s: TraceStep, matchPreferred: boolean): boolean => {
+      if (!s || !s.heap) return false;
+      if (matchPreferred) {
+        if (preferredType === "linked_list") return extractLinkedLists(s, s.heap).length > 0;
+        if (preferredType === "binary_tree") return extractBinaryTrees(s, s.heap).length > 0;
+        if (preferredType === "stack") return extractStacks(s, s.heap).length > 0;
+        if (preferredType === "array_pointers") return extractArraysWithPointers(s, s.heap).length > 0;
       }
-    }
-    for (let i = 0; i < steps.length; i++) {
-      const s = steps[i];
-      if (!s || !s.heap) continue;
-      if (
+      return (
         extractLinkedLists(s, s.heap).length > 0 ||
         extractBinaryTrees(s, s.heap).length > 0 ||
         extractStacks(s, s.heap).length > 0 ||
         extractArraysWithPointers(s, s.heap).length > 0
-      ) {
-        return i;
+      );
+    };
+
+    const isInsideUserFunction = (s: TraceStep) =>
+      s.stack.some(
+        (f) =>
+          f.name !== "Global frame" &&
+          f.name !== "<listcomp>" &&
+          f.name !== "<dictcomp>" &&
+          f.name !== "<setcomp>" &&
+          f.name !== "<genexpr>"
+      );
+
+    // Prefer landing inside solve()/user functions rather than the stdin Input Driver
+    for (const matchPreferred of [true, false]) {
+      for (let i = 0; i < steps.length; i++) {
+        if (isInsideUserFunction(steps[i]) && hasDiagram(steps[i], matchPreferred)) return i;
+      }
+    }
+    for (const matchPreferred of [true, false]) {
+      for (let i = 0; i < steps.length; i++) {
+        if (hasDiagram(steps[i], matchPreferred)) return i;
       }
     }
     return 0;

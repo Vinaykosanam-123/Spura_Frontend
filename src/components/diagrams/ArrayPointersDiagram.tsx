@@ -202,9 +202,12 @@ export function ArrayPointersDiagram({ arrays }: ArrayPointersDiagramProps) {
 
                         {/* Value Box */}
                         <div
+                          title={item.value}
                           style={{
-                            width: "42px",
+                            minWidth: "42px",
+                            maxWidth: "180px",
                             height: "42px",
+                            padding: "0 8px",
                             display: "flex",
                             alignItems: "center",
                             justifyContent: "center",
@@ -212,6 +215,7 @@ export function ArrayPointersDiagram({ arrays }: ArrayPointersDiagramProps) {
                             fontFamily: "monospace",
                             fontSize: "0.95rem",
                             fontWeight: 600,
+                            overflow: "hidden",
                             backgroundColor: isMid
                               ? "rgba(45, 212, 191, 0.2)"
                               : hasPointers
@@ -235,7 +239,17 @@ export function ArrayPointersDiagram({ arrays }: ArrayPointersDiagramProps) {
                             transition: "all 0.2s ease",
                           }}
                         >
-                          {item.value}
+                          <span
+                            style={{
+                              display: "block",
+                              maxWidth: "100%",
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {item.value}
+                          </span>
                         </div>
                       </div>
                     );
@@ -279,7 +293,19 @@ export function ArrayPointersDiagram({ arrays }: ArrayPointersDiagramProps) {
                         minWidth: "24px",
                       }}
                     >
-                      <span style={{ fontSize: "0.6rem", fontFamily: "monospace", color: "var(--text-secondary)", marginBottom: "2px" }}>
+                      <span
+                        title={item.value}
+                        style={{
+                          fontSize: "0.6rem",
+                          fontFamily: "monospace",
+                          color: "var(--text-secondary)",
+                          marginBottom: "2px",
+                          maxWidth: "100%",
+                          overflow: "hidden",
+                          textOverflow: "ellipsis",
+                          whiteSpace: "nowrap",
+                        }}
+                      >
                         {item.value}
                       </span>
                       <div

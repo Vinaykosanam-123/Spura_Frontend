@@ -14,6 +14,7 @@ declare global {
     loadPyodide?: (config: { indexURL: string }) => Promise<PyodideInstance>;
     _pyodideInstance?: PyodideInstance;
     _pyodideLoading?: Promise<PyodideInstance>;
+    _pyodideTracerSrc?: string;
   }
 }
 
@@ -26,6 +27,10 @@ async function getPyodide(onProgress?: (msg: string) => void): Promise<PyodideIn
   }
 
   if (window._pyodideInstance) {
+    if (window._pyodideTracerSrc !== PYTHON_TRACER) {
+      await window._pyodideInstance.runPythonAsync(PYTHON_TRACER);
+      window._pyodideTracerSrc = PYTHON_TRACER;
+    }
     return window._pyodideInstance;
   }
 
@@ -58,6 +63,7 @@ async function getPyodide(onProgress?: (msg: string) => void): Promise<PyodideIn
 
     onProgress?.("Configuring Python tracer...");
     await pyodide.runPythonAsync(PYTHON_TRACER);
+    window._pyodideTracerSrc = PYTHON_TRACER;
 
     window._pyodideInstance = pyodide;
     return pyodide;

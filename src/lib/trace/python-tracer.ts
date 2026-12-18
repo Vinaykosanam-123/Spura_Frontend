@@ -37,6 +37,11 @@ def _el_run(code, stdin_text, trace):
 
     user_globals = {"__name__": "__main__", "__builtins__": builtins, "input": _input}
     hidden = {"input"}
+    driver_line = None
+    for _idx, _raw in enumerate(code.splitlines(), 1):
+        if _raw.lstrip().startswith("# --- Input Driver"):
+            driver_line = _idx
+            break
 
     def prim(value):
         r = {"t": "p", "r": repr(value), "k": type(value).__name__}
@@ -150,6 +155,12 @@ def _el_run(code, stdin_text, trace):
             return tracer
         if event == "return" and frame.f_code.co_name == "<module>":
             return tracer
+        if (
+            driver_line is not None
+            and frame.f_lineno >= driver_line
+            and frame.f_code.co_name in ("<module>", "<listcomp>", "<dictcomp>", "<setcomp>", "<genexpr>")
+        ):
+            return tracer
         if event in ("line", "return", "exception"):
             if len(steps) >= _EL_MAX_STEPS:
                 raise _ElStepLimit()
@@ -183,6 +194,16 @@ def _el_run(code, stdin_text, trace):
         error = {"message": message, "line": line}
     finally:
         sys.stdout, sys.stderr, sys.stdin = old_out, old_err, old_in
+
+    if driver_line is not None and any(
+        any(fr["name"] not in ("Global frame", "<listcomp>", "<dictcomp>", "<setcomp>", "<genexpr>") for fr in st["stack"])
+        for st in steps
+    ):
+        steps = [
+            st
+            for st in steps
+            if any(fr["name"] not in ("Global frame", "<listcomp>", "<dictcomp>", "<setcomp>", "<genexpr>") for fr in st["stack"])
+        ]
 
     return json.dumps({"steps": steps, "stdout": out.getvalue(), "error": error, "truncated": truncated})
 `;

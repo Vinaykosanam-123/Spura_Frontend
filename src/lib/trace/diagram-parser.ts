@@ -78,6 +78,40 @@ const POINTER_COLORS = [
   "#34d399", // mint
 ];
 
+const DRIVER_TEMP_VARS = new Set(["lines", "tok", "raw"]);
+const COMPREHENSION_FRAMES = new Set(["<listcomp>", "<dictcomp>", "<setcomp>", "<genexpr>"]);
+
+function isStackOrQueueVarName(name: string): boolean {
+  const lower = name.toLowerCase();
+  return (
+    lower.includes("stack") ||
+    lower.includes("queue") ||
+    ["st", "q", "dq", "deque", "path"].includes(lower)
+  );
+}
+
+/**
+ * Returns stack frames ordered innermost-first, skipping "Global frame"
+ * whenever a user function frame (e.g. `solve`) is active, and filtering
+ * out input-driver temporary variables from "Global frame".
+ */
+function getRelevantFrames(step: TraceStep) {
+  const hasUserFunc = step.stack.some(
+    (f) => f.name !== "Global frame" && !COMPREHENSION_FRAMES.has(f.name)
+  );
+  const frames = hasUserFunc
+    ? step.stack.filter((f) => f.name !== "Global frame")
+    : step.stack;
+
+  return [...frames].reverse().map((frame) => {
+    if (frame.name !== "Global frame") return frame;
+    return {
+      ...frame,
+      vars: frame.vars.filter(([name]) => !DRIVER_TEMP_VARS.has(name)),
+    };
+  });
+}
+
 /**
  * Helper to unwrap TraceValue to a human readable display string.
  */
@@ -119,7 +153,7 @@ export function extractLinkedLists(
 
   // Map pointer variable names from stack to node ids (innermost active frame first)
   const pointerMap = new Map<string, string[]>(); // nodeId -> ['head', 'curr']
-  for (const frame of [...step.stack].reverse()) {
+  for (const frame of getRelevantFrames(step)) {
     for (const [name, val] of frame.vars) {
       if (val.t === "r" && listNodeIds.has(val.id)) {
         const existing = pointerMap.get(val.id) || [];
@@ -217,7 +251,7 @@ export function extractArraysWithPointers(
   const seenIntVarNames = new Set<string>();
   const arrayRefs = new Map<string, { name: string; id: string }>();
 
-  for (const frame of [...step.stack].reverse()) {
+  for (const frame of getRelevantFrames(step)) {
     for (const [name, val] of frame.vars) {
       if (val.t === "p" && typeof val.n === "number" && Number.isInteger(val.n)) {
         if (!seenIntVarNames.has(name)) {
@@ -227,6 +261,7 @@ export function extractArraysWithPointers(
       } else if (val.t === "r") {
         const obj = heap[val.id];
         if (obj && (obj.kind === "list" || obj.kind === "tuple")) {
+          if (obj.kind === "list" && isStackOrQueueVarName(name)) continue;
           if (!arrayRefs.has(val.id)) {
             arrayRefs.set(val.id, { name, id: val.id });
           }
@@ -311,7 +346,7 @@ export function extractBinaryTrees(
 
   // Pointer map (innermost active frame first)
   const pointerMap = new Map<string, string[]>();
-  for (const frame of [...step.stack].reverse()) {
+  for (const frame of getRelevantFrames(step)) {
     for (const [name, val] of frame.vars) {
       if (val.t === "r" && treeNodeIds.has(val.id)) {
         const existing = pointerMap.get(val.id) || [];
@@ -386,17 +421,12 @@ export function extractStacks(
   const stacks: DiagramStack[] = [];
   const seenIds = new Set<string>();
 
-  for (const frame of [...step.stack].reverse()) {
+  for (const frame of getRelevantFrames(step)) {
     for (const [name, val] of frame.vars) {
       if (val.t !== "r" || seenIds.has(val.id)) continue;
       const obj = heap[val.id];
       if (!obj || (obj.kind !== "list" && obj.kind !== "deque")) continue;
-      const lower = name.toLowerCase();
-      const isStackOrQueueName =
-        lower.includes("stack") ||
-        lower.includes("queue") ||
-        ["st", "q", "dq", "deque", "path"].includes(lower);
-      if (obj.kind === "deque" || isStackOrQueueName) {
+      if (obj.kind === "deque" || isStackOrQueueVarName(name)) {
         seenIds.add(val.id);
         stacks.push({
           name,
