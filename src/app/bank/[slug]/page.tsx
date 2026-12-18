@@ -33,7 +33,7 @@ function PracticeList({ practice }: { practice: PracticeQ[] }) {
                 {q.difficulty}
               </span>
               <div className="flex-1 min-w-0">
-                <Link href={`/practice/${q.id}`} className="text-[14px] font-medium text-stone-900 dark:text-stone-100 truncate block hover:text-amber-400 transition-colors">{q.title}</Link>
+                <Link href={`/practice/${q.id}?title=${encodeURIComponent(q.title)}`} className="text-[14px] font-medium text-stone-900 dark:text-stone-100 truncate block hover:text-amber-400 transition-colors">{q.title}</Link>
                 <p className="text-[12px] text-stone-500 dark:text-stone-400">
                   {q.topic}{recency ? ` · ${recency}` : ''}
                 </p>
@@ -46,7 +46,7 @@ function PracticeList({ practice }: { practice: PracticeQ[] }) {
                   {q.frequency} reports
                 </span>
               </div>
-              <Link href={`/practice/${q.id}`} className="shrink-0 text-sm text-stone-400 hover:text-amber-400 transition-colors" aria-label={`Practice ${q.title}`}>→</Link>
+              <Link href={`/practice/${q.id}?title=${encodeURIComponent(q.title)}`} className="shrink-0 text-sm text-stone-400 hover:text-amber-400 transition-colors" aria-label={`Practice ${q.title}`}>→</Link>
             </div>
           </li>
         );

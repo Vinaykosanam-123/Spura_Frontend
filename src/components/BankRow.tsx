@@ -48,7 +48,7 @@ export default function BankRow({ q }: { q: BankRowQ }) {
           {q.solved ? '✓' : ''}
         </span>
         <Link
-          href={`/practice/${q.id}`}
+          href={`/practice/${q.id}?title=${encodeURIComponent(q.title)}`}
           className="flex-1 min-w-0 text-[14px] sm:text-[15px] font-medium text-stone-900 dark:text-stone-100 truncate hover:text-amber-500 dark:hover:text-amber-400 transition-colors"
         >
           {q.title}

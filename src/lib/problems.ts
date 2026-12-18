@@ -26,6 +26,8 @@ export interface Problem {
     java: string;
   };
   defaultStdin: string;
+  dbSamples?: Array<{ id?: string; stdin: string; expected: string }>;
+  hints?: Array<{ sequence: number; hint: string }>;
 }
 
 import { ARRAYS_SLIDING_PROBLEMS } from "./problems-data/arrays-sliding";

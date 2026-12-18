@@ -26,6 +26,10 @@ function isAuthRequiredPath(path: string): boolean {
   return matchesPrefix(path, AUTH_REQUIRED_PREFIXES);
 }
 
+function isPracticeIdePath(path: string): boolean {
+  return /^\/practice\/(?!mock(?:\/|$))[^/]+/.test(path);
+}
+
 const TABS = [
   { href: '/my', label: 'Dashboard', match: ['/my', '/my/progress', '/my/notifications', '/my/announcements'] },
   { href: '/my/courses', label: 'My Classroom', match: ['/my/courses', '/my/curriculum', '/my/lessons', '/my/questions'] },
@@ -324,7 +328,7 @@ const SITE_NAV_ITEMS = [
   { href: '/courses', label: 'Roadmap', match: ['/courses'], cls: 'hidden md:inline-flex' },
   { href: '/coding', label: 'Compiler', match: ['/coding'], cls: 'hidden md:inline-flex' },
   { href: '/visualize', label: 'Visualizers', match: ['/visualize'], cls: 'hidden md:inline-flex' },
-  { href: '/bank', label: '450+ Sheet', match: ['/bank'], cls: 'hidden lg:inline-flex' },
+  { href: '/bank', label: '450+ Sheet', match: ['/bank', '/practice'], cls: 'hidden lg:inline-flex' },
   { href: '/contests', label: 'Contests', match: ['/contests'], cls: 'hidden lg:inline-flex' },
 ] as const;
 
@@ -702,8 +706,12 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
 
   // Signed-out visitors on public lead-magnet routes (/visualize, /bank, /contests)
   // get the marketing chrome instead of the student sidebar.
+  // Full-screen LeetCode-style IDE routes (/coding and /practice/[questionId]) always render full-width without the 240px sidebar.
+  const fullScreenIde = pathname.startsWith('/coding') || isPracticeIdePath(pathname);
   const useStudentShell =
-    isStudentPath(pathname) && (isAuthRequiredPath(pathname) || !authChecked || Boolean(user));
+    !fullScreenIde &&
+    isStudentPath(pathname) &&
+    (isAuthRequiredPath(pathname) || !authChecked || Boolean(user));
 
   if (useStudentShell) {
     return (
@@ -716,7 +724,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
     <>
       <SiteHeader user={user} authChecked={authChecked} />
       <div className="flex-1 flex flex-col">{children}</div>
-      {!pathname.startsWith('/coding') &&
+      {!fullScreenIde &&
         !pathname.startsWith('/admin') &&
         !pathname.startsWith('/studio') && <SiteFooter user={user} />}
     </>

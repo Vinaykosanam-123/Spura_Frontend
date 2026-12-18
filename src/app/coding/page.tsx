@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useState, useEffect, useRef } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { CURATED_PROBLEMS, type DiagramType, type Problem } from "@/lib/problems";
@@ -133,6 +134,90 @@ type DbSubmissionItem = {
   score: number | null;
   runtimeMs: number | null;
   createdAt: string;
+};
+
+type ConsoleTestCase = {
+  id: string;
+  label: string;
+  stdin: string;
+  expected?: string;
+  isCustom?: boolean;
+};
+
+type ConsoleCaseResult = {
+  caseId: string;
+  label: string;
+  stdin: string;
+  stdout: string;
+  stderr: string;
+  expected?: string;
+  passed: boolean | null;
+  verdict: string;
+  runtimeMs: number;
+};
+
+type ComplexityAnalysis = {
+  timeComplexity: string;
+  spaceComplexity: string;
+  explanation: string;
+  betterApproach?: {
+    title: string;
+    timeComplexity: string;
+    spaceComplexity: string;
+    hint: string;
+  } | null;
+};
+
+type SubmitJudgeSummary = {
+  status: string;
+  verdict: string;
+  verdictPretty: string;
+  runtimeMs: number | null;
+  testsPassed: number | null;
+  testsTotal: number | null;
+  score: number | null;
+  message?: string;
+};
+
+function normalizeJudgeOutput(s: string): string {
+  return s
+    .replace(/\r\n/g, "\n")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .join("\n")
+    .trim();
+}
+
+function outputsMatch(actual: string, expected: string): boolean {
+  const a = normalizeJudgeOutput(actual);
+  const e = normalizeJudgeOutput(expected);
+  if (a === e) return true;
+  const stripArrayPunct = (v: string) => v.replace(/[\[\],]/g, " ").replace(/\s+/g, " ").trim();
+  if ((/^\[.*\]$/.test(a) || /^\[.*\]$/.test(e)) && stripArrayPunct(a) === stripArrayPunct(e)) {
+    return true;
+  }
+  return false;
+}
+
+function buildDefaultTestCases(prob: Problem): ConsoleTestCase[] {
+  if (prob.dbSamples && prob.dbSamples.length > 0) {
+    return prob.dbSamples.map((s, idx) => ({
+      id: `case-${idx + 1}`,
+      label: `Case ${idx + 1}`,
+      stdin: s.stdin ?? "",
+      expected: s.expected,
+      isCustom: false,
+    }));
+  }
+  return [
+    {
+      id: "case-1",
+      label: "Case 1",
+      stdin: prob.defaultStdin ?? "",
+      expected: prob.examples[0]?.output,
+      isCustom: false,
+    },
+  ];
 }
 
 function inferDiagramType(topic: string): DiagramType {
@@ -182,16 +267,22 @@ const Editor = dynamic(() => import("@monaco-editor/react"), {
   ),
 });
 
-function CodingWorkspace({
+export function CodingWorkspace({
   initialSlug,
   initialTitle,
   initialLang,
   initialTab,
+  backHref,
+  backLabel,
+  routeBase = "coding",
 }: {
   initialSlug: string | null;
   initialTitle: string | null;
   initialLang: string | null;
   initialTab: string | null;
+  backHref?: string;
+  backLabel?: string;
+  routeBase?: "coding" | "practice";
 }) {
   const validInitialLang: EditorLanguage =
     initialLang === "cpp" || initialLang === "java" || initialLang === "python"
@@ -208,11 +299,42 @@ function CodingWorkspace({
       const found = CURATED_PROBLEMS.find((p) => p.title.toLowerCase() === lower);
       if (found) return found;
     }
+    if (initialSlug) {
+      const placeholderTitle = initialTitle || "Loading problem...";
+      return {
+        id: initialSlug,
+        dbId: initialSlug,
+        slug: initialSlug,
+        title: placeholderTitle,
+        difficulty: "Medium",
+        topic: "Algorithm",
+        acceptance: "—",
+        companies: [],
+        diagramType: "array_pointers",
+        description: "Loading problem statement from SPURA database...",
+        examples: [],
+        constraints: [],
+        templates: buildDefaultTemplates(placeholderTitle),
+        defaultStdin: "",
+      };
+    }
     return CURATED_PROBLEMS[0];
   });
   const [language, setLanguage] = useState<EditorLanguage>(validInitialLang);
   const [code, setCode] = useState<string>(() => getSavedDraftOrTemplate(selectedProblem, validInitialLang));
   const [stdin, setStdin] = useState<string>(() => selectedProblem.defaultStdin);
+  const [testCases, setTestCases] = useState<ConsoleTestCase[]>(() => buildDefaultTestCases(selectedProblem));
+  const [activeCaseIndex, setActiveCaseIndex] = useState<number>(0);
+  const [caseResults, setCaseResults] = useState<ConsoleCaseResult[]>([]);
+  const [activeResultCaseIndex, setActiveResultCaseIndex] = useState<number>(0);
+  const [consoleMode, setConsoleMode] = useState<"idle" | "run" | "submit">("idle");
+  const [submitSummary, setSubmitSummary] = useState<SubmitJudgeSummary | null>(null);
+  const [complexityAnalysis, setComplexityAnalysis] = useState<ComplexityAnalysis | null>(null);
+  const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
+  const [openHints, setOpenHints] = useState<Record<number, boolean>>({});
+  const [leftPanePct, setLeftPanePct] = useState<number>(45);
+  const [isResizingSplit, setIsResizingSplit] = useState<boolean>(false);
+  const workspaceRef = useRef<HTMLDivElement | null>(null);
   const [showProblemList, setShowProblemList] = useState(false);
   const [problemSearch, setProblemSearch] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState<"All" | "Easy" | "Medium" | "Hard">("All");
@@ -266,10 +388,10 @@ function CodingWorkspace({
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(650);
   const playTimerRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Console / Output state
-  const [showConsole, setShowConsole] = useState<boolean>(false);
-  const [consoleTab, setConsoleTab] = useState<"testcase" | "result">("result");
-  const [consoleHeight, setConsoleHeight] = useState<number>(240);
+  // Console / Output state (open by default on Testcase tab, LeetCode-style)
+  const [showConsole, setShowConsole] = useState<boolean>(true);
+  const [consoleTab, setConsoleTab] = useState<"testcase" | "result">("testcase");
+  const [consoleHeight, setConsoleHeight] = useState<number>(235);
   const [isResizingConsole, setIsResizingConsole] = useState<boolean>(false);
   const [outputStdout, setOutputStdout] = useState<string>("");
   const [outputStderr, setOutputStderr] = useState<string>("");
@@ -297,43 +419,102 @@ function CodingWorkspace({
     return () => window.removeEventListener("keydown", onKey);
   }, [showProblemList]);
 
-  // Hydrate full problem statement/samples from PostgreSQL if not yet loaded
+  // Hydrate full problem statement/samples/hints from PostgreSQL
   const hydrateProblemFromDb = async (prob: Problem) => {
-    if (prob.description && prob.description !== "Loading problem statement from SPURA database...") {
+    const needsStatement =
+      !prob.description || prob.description === "Loading problem statement from SPURA database...";
+    const needsSamples = !prob.dbSamples || prob.dbSamples.length === 0;
+    if (!needsStatement && !needsSamples) {
       return;
     }
     try {
       const lookupKey = prob.dbId || prob.slug || prob.id;
-      const res = await fetch(`/api/v1/me/bank/questions/${encodeURIComponent(lookupKey)}`, {
-        credentials: "include",
-      });
-      if (!res.ok) return;
-      const data = await res.json();
-      const q = data.question;
+      const [bankDetailRes, qDetailRes] = await Promise.all([
+        fetch(`/api/v1/me/bank/questions/${encodeURIComponent(lookupKey)}`, {
+          credentials: "include",
+        }).catch(() => null),
+        needsStatement
+          ? fetch(`/api/v1/me/questions/${encodeURIComponent(lookupKey)}`, {
+              credentials: "include",
+            }).catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
+      const bankData = bankDetailRes && bankDetailRes.ok ? await bankDetailRes.json().catch(() => null) : null;
+      const qData = qDetailRes && qDetailRes.ok ? await qDetailRes.json().catch(() => null) : null;
+      const q = bankData?.question || qData?.question;
       if (!q) return;
-      const samples: Array<{ stdin: string; expected: string }> = Array.isArray(data.samples) ? data.samples : [];
-      const companies: Array<{ name: string }> = Array.isArray(data.companies) ? data.companies : [];
+
+      const rawSamples: Array<{ id?: string; stdin: string; expected: string }> =
+        Array.isArray(bankData?.samples) && bankData.samples.length > 0
+          ? bankData.samples
+          : Array.isArray(qData?.samples)
+          ? qData.samples
+          : [];
+      const companies: Array<{ name: string }> = Array.isArray(bankData?.companies) ? bankData.companies : [];
+      const hints: Array<{ sequence: number; hint: string }> = Array.isArray(bankData?.hints) ? bankData.hints : [];
+      const versionObj = (qData?.question?.version || q.version) as Record<string, unknown> | undefined;
+      const statementText =
+        q.statement || (versionObj?.statement as string | undefined) || q.description || prob.description;
+      const constraintsRaw = q.constraints || (versionObj?.constraintsText as string | undefined);
+      const capDiff: "Easy" | "Medium" | "Hard" =
+        String(q.difficulty || "").toLowerCase() === "hard"
+          ? "Hard"
+          : String(q.difficulty || "").toLowerCase() === "medium"
+          ? "Medium"
+          : String(q.difficulty || "").toLowerCase() === "easy"
+          ? "Easy"
+          : prob.difficulty;
+
       const hydrated: Problem = {
         ...prob,
-        dbId: q.id,
+        dbId: q.id || prob.dbId,
         slug: q.slug || prob.slug,
         title: q.title || prob.title,
-        description: q.statement || prob.description,
-        examples: samples.map((s) => ({ input: s.stdin, output: s.expected })),
-        constraints: q.constraints
-          ? String(q.constraints)
+        difficulty: capDiff,
+        topic: q.topic ? formatTopicLabel(String(q.topic)) : prob.topic,
+        diagramType: q.topic ? inferDiagramType(String(q.topic)) : prob.diagramType,
+        description: statementText,
+        examples:
+          prob.examples.length > 0 && !needsStatement
+            ? prob.examples
+            : rawSamples.map((s) => ({ input: s.stdin, output: s.expected })),
+        dbSamples: rawSamples.length > 0 ? rawSamples : prob.dbSamples,
+        hints: hints.length > 0 ? hints : prob.hints,
+        constraints: constraintsRaw
+          ? String(constraintsRaw)
               .split(/\r?\n/)
               .map((line: string) => line.replace(/^[-•*]\s*/, "").trim())
               .filter(Boolean)
           : prob.constraints,
         companies: companies.length > 0 ? companies.map((c) => c.name) : prob.companies,
-        defaultStdin: samples[0]?.stdin ?? prob.defaultStdin,
+        defaultStdin: rawSamples[0]?.stdin ?? prob.defaultStdin,
       };
-      setProblemsList((prev) => prev.map((item) => (item.slug === hydrated.slug || item.id === hydrated.id ? hydrated : item)));
+      setProblemsList((prev) => {
+        const exists = prev.some(
+          (item) => item.slug === hydrated.slug || item.id === hydrated.id || (hydrated.dbId && item.dbId === hydrated.dbId)
+        );
+        if (!exists) return [hydrated, ...prev];
+        return prev.map((item) =>
+          item.slug === hydrated.slug || item.id === hydrated.id || (hydrated.dbId && item.dbId === hydrated.dbId)
+            ? hydrated
+            : item
+        );
+      });
       setSelectedProblem((curr) => {
-        const isMatch = curr.slug === hydrated.slug || curr.id === hydrated.id;
-        if (isMatch && hydrated.defaultStdin) {
-          setStdin((prevStdin) => (prevStdin ? prevStdin : hydrated.defaultStdin));
+        const isMatch =
+          curr.slug === hydrated.slug ||
+          curr.id === hydrated.id ||
+          (hydrated.dbId && (curr.id === hydrated.dbId || curr.dbId === hydrated.dbId));
+        if (isMatch) {
+          if (hydrated.defaultStdin) {
+            setStdin((prevStdin) => (prevStdin ? prevStdin : hydrated.defaultStdin));
+          }
+          setTestCases((prevCases) => {
+            const uneditedSingle =
+              prevCases.length <= 1 && !prevCases[0]?.isCustom && (!prevCases[0]?.stdin || prevCases[0]?.stdin === curr.defaultStdin);
+            return uneditedSingle ? buildDefaultTestCases(hydrated) : prevCases;
+          });
           setCode((prevCode) => {
             const generic = buildStarterTemplate(curr.title, language, curr.defaultStdin);
             if (!prevCode || prevCode === generic) {
@@ -349,13 +530,21 @@ function CodingWorkspace({
     }
   };
 
-  // Load 487+ database questions and persisted user submissions from PostgreSQL
+  // Immediately hydrate initial problem if opened via /practice/[questionId] or deep link
+  useEffect(() => {
+    if (initialSlug) {
+      void hydrateProblemFromDb(selectedProblem);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Load 522+ database questions and persisted user submissions from PostgreSQL
   useEffect(() => {
     let cancelled = false;
     async function loadFromDatabase() {
       try {
         const [bankRes, subRes] = await Promise.all([
-          fetch("/api/v1/me/bank/questions?limit=500", { credentials: "include" }),
+          fetch("/api/v1/me/bank/questions?limit=1000", { credentials: "include" }),
           fetch("/api/v1/me/submissions", { credentials: "include" }),
         ]);
 
@@ -424,13 +613,22 @@ function CodingWorkspace({
                   (lowerTitle && p.title.toLowerCase() === lowerTitle)
               );
               if (target) {
-                setSelectedProblem(target);
-                setCode(getSavedDraftOrTemplate(target, validInitialLang));
-                setStdin(target.defaultStdin);
+                setSelectedProblem((curr) => {
+                  const alreadyHydrated =
+                    (curr.id === target.id || curr.dbId === target.dbId || curr.slug === target.slug) &&
+                    curr.description !== "Loading problem statement from SPURA database...";
+                  return alreadyHydrated ? { ...target, ...curr, dbId: target.dbId || curr.dbId } : target;
+                });
+                setCode((prev) => (prev && prev.trim() ? prev : getSavedDraftOrTemplate(target, validInitialLang)));
+                if (target.defaultStdin) {
+                  setStdin((prev) => prev || target.defaultStdin);
+                }
                 void hydrateProblemFromDb(target);
               }
             } else if (merged[0]?.dbId) {
-              setSelectedProblem((curr) => (curr.slug === merged[0].slug ? { ...curr, dbId: merged[0].dbId } : curr));
+              const firstWithDb = { ...merged[0] };
+              setSelectedProblem((curr) => (curr.slug === firstWithDb.slug ? { ...curr, dbId: firstWithDb.dbId } : curr));
+              void hydrateProblemFromDb(firstWithDb);
             }
           }
         }
@@ -442,23 +640,38 @@ function CodingWorkspace({
     return () => {
       cancelled = true;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialSlug, initialTitle, validInitialLang]);
 
   // When problem changes
   const handleProblemChange = (prob: Problem) => {
     setSelectedProblem(prob);
     setCode(getSavedDraftOrTemplate(prob, language));
-    setStdin(prob.defaultStdin);
+    const nextCases = buildDefaultTestCases(prob);
+    setTestCases(nextCases);
+    setActiveCaseIndex(0);
+    setCaseResults([]);
+    setActiveResultCaseIndex(0);
+    setConsoleMode("idle");
+    setSubmitSummary(null);
+    setComplexityAnalysis(null);
+    setOpenHints({});
+    setStdin(nextCases[0]?.stdin ?? prob.defaultStdin);
     setTraceResult(null);
     setDiagramNotice("");
     setCurrentStepIndex(0);
     setOutputStdout("");
     setOutputStderr("");
     setRunVerdict(null);
+    setExecutionTimeMs(null);
+    setConsoleTab("testcase");
     setActiveLeftTab("description");
     void hydrateProblemFromDb(prob);
     if (typeof window !== "undefined") {
-      const nextUrl = `/coding?problem=${encodeURIComponent(prob.slug)}`;
+      const nextUrl =
+        routeBase === "practice" && prob.dbId
+          ? `/practice/${encodeURIComponent(prob.dbId)}`
+          : `/coding?problem=${encodeURIComponent(prob.slug)}`;
       window.history.replaceState(null, "", nextUrl);
     }
   };
@@ -576,23 +789,71 @@ function CodingWorkspace({
     setActiveLeftTab("diagram");
     setShowConsole(true);
     setConsoleTab("result");
+    setConsoleMode("run");
+    const activeTc = testCases[activeCaseIndex] || testCases[0] || {
+      id: "case-1",
+      label: "Case 1",
+      stdin,
+    };
+    const traceStdin = activeTc.stdin ?? stdin;
     const startTime = performance.now();
 
     try {
-      const res = await executeAndTrace(lang, source, stdin, { trace: true });
+      const res = await executeAndTrace(lang, source, traceStdin, { trace: true });
       const elapsed = Math.round(performance.now() - startTime);
-      setExecutionTimeMs(typeof res.runtimeMs === "number" ? res.runtimeMs : elapsed);
+      const runtime = typeof res.runtimeMs === "number" ? res.runtimeMs : elapsed;
+      setExecutionTimeMs(runtime);
       setTraceResult(res);
       const initialStep = findFirstActiveDiagramStep(res.steps || [], selectedProblem.diagramType);
       setCurrentStepIndex(initialStep);
       setOutputStdout(res.stdout);
-      const verdict = res.error ? "Runtime Error" : "Accepted";
+      const hasExpected = typeof activeTc.expected === "string" && activeTc.expected.trim().length > 0;
+      const passed = res.error
+        ? false
+        : hasExpected
+        ? outputsMatch(res.stdout || "", activeTc.expected!)
+        : null;
+      const verdict = res.error
+        ? "Runtime Error"
+        : passed === true
+        ? "Accepted"
+        : passed === false
+        ? "Wrong Answer"
+        : "Finished";
       setOutputStderr(res.error ? res.error.message : "");
       setRunVerdict(verdict);
+      setCaseResults([
+        {
+          caseId: activeTc.id,
+          label: activeTc.label,
+          stdin: traceStdin,
+          stdout: res.stdout || "",
+          stderr: res.error ? res.error.message : "",
+          expected: activeTc.expected,
+          passed,
+          verdict,
+          runtimeMs: runtime,
+        },
+      ]);
+      setActiveResultCaseIndex(0);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setOutputStderr(msg);
-      setRunVerdict("Error");
+      setRunVerdict("Runtime Error");
+      setCaseResults([
+        {
+          caseId: activeTc.id,
+          label: activeTc.label,
+          stdin: traceStdin,
+          stdout: "",
+          stderr: msg,
+          expected: activeTc.expected,
+          passed: false,
+          verdict: "Runtime Error",
+          runtimeMs: 0,
+        },
+      ]);
+      setActiveResultCaseIndex(0);
     } finally {
       setIsTracing(false);
       setIsRunning(false);
@@ -603,7 +864,7 @@ function CodingWorkspace({
     if (language !== "python" && language !== "javascript") {
       setActiveLeftTab("diagram");
       setDiagramNotice(
-        `Live step-by-step diagram tracing runs in Python 3. Click "Run" to execute ${language.toUpperCase()} output in the console, or switch to Python 3 to watch memory pointers step.`
+        `Live step-by-step diagram tracing runs in Python 3. Click "Run" to execute ${language.toUpperCase()} testcases in the console, or switch to Python 3 to watch memory pointers step.`
       );
       return;
     }
@@ -611,27 +872,124 @@ function CodingWorkspace({
     await runTraceForLanguage(language, code);
   };
 
-  // Normal Fast Run
+  // Multi-testcase LeetCode-style Run
   const handleFastRun = async () => {
     setIsRunning(true);
     setShowConsole(true);
     setConsoleTab("result");
-    const startTime = performance.now();
+    setConsoleMode("run");
+    setSubmitSummary(null);
+    setOutputStderr("");
+
+    const activeCases =
+      testCases.length > 0
+        ? testCases
+        : [{ id: "case-1", label: "Case 1", stdin, isCustom: true }];
+
+    const results: ConsoleCaseResult[] = [];
+    let totalMs = 0;
 
     try {
-      const res = await executeAndTrace(language, code, stdin, { trace: false });
-      const elapsed = Math.round(performance.now() - startTime);
-      setExecutionTimeMs(typeof res.runtimeMs === "number" ? res.runtimeMs : elapsed);
-      setOutputStdout(res.stdout);
-      const verdict = res.error ? "Runtime Error" : "Finished";
-      setOutputStderr(res.error ? res.error.message : "");
-      setRunVerdict(verdict);
+      for (let i = 0; i < activeCases.length; i++) {
+        const tc = activeCases[i];
+        const t0 = performance.now();
+        const res = await executeAndTrace(language, code, tc.stdin, { trace: false });
+        const elapsed = Math.round(performance.now() - t0);
+        const runtimeMs = typeof res.runtimeMs === "number" ? res.runtimeMs : elapsed;
+        totalMs += runtimeMs;
+
+        const hasExpected = typeof tc.expected === "string" && tc.expected.trim().length > 0 && !tc.isCustom;
+        const errText = res.error ? res.error.message : "";
+        const passed = errText
+          ? false
+          : hasExpected
+          ? outputsMatch(res.stdout || "", tc.expected!)
+          : null;
+        const caseVerdict = errText
+          ? "Runtime Error"
+          : passed === true
+          ? "Accepted"
+          : passed === false
+          ? "Wrong Answer"
+          : "Finished";
+
+        results.push({
+          caseId: tc.id,
+          label: tc.label,
+          stdin: tc.stdin,
+          stdout: res.stdout || "",
+          stderr: errText,
+          expected: hasExpected ? tc.expected : undefined,
+          passed,
+          verdict: caseVerdict,
+          runtimeMs,
+        });
+      }
+
+      setCaseResults(results);
+      setExecutionTimeMs(totalMs);
+
+      const firstFailedIdx = results.findIndex((r) => r.passed === false || Boolean(r.stderr));
+      const focusIdx = firstFailedIdx >= 0 ? firstFailedIdx : 0;
+      setActiveResultCaseIndex(focusIdx);
+      setOutputStdout(results[focusIdx]?.stdout ?? "");
+      setOutputStderr(results[focusIdx]?.stderr ?? "");
+
+      const anyRuntimeErr = results.some((r) => Boolean(r.stderr));
+      const anyWrong = results.some((r) => r.passed === false && !r.stderr);
+      const allCheckedPassed = results.some((r) => r.passed !== null) && results.every((r) => r.passed !== false);
+
+      setRunVerdict(
+        anyRuntimeErr
+          ? "Runtime Error"
+          : anyWrong
+          ? "Wrong Answer"
+          : allCheckedPassed
+          ? "Accepted"
+          : "Finished"
+      );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setOutputStderr(msg);
-      setRunVerdict("Error");
+      setRunVerdict("Runtime Error");
     } finally {
       setIsRunning(false);
+    }
+  };
+
+  // AI Big-O Time & Space Complexity Analyzer
+  const handleAnalyzeComplexity = async () => {
+    const dbQuestionId = selectedProblem.dbId;
+    if (!dbQuestionId) return;
+    setIsAnalyzing(true);
+    setShowConsole(true);
+    setConsoleTab("result");
+    try {
+      const res = await fetch(`/api/v1/me/questions/${encodeURIComponent(dbQuestionId)}/analyze`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ language, sourceCode: code }),
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(
+          res.status === 503
+            ? "Complexity analyzer is not configured on the server yet."
+            : res.status === 429
+            ? "Complexity analysis rate limit reached — please try again shortly."
+            : body.message || `Analysis failed (${res.status})`
+        );
+      }
+      const data = await res.json();
+      if (data?.analysis) {
+        setComplexityAnalysis(data.analysis as ComplexityAnalysis);
+      }
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setOutputStderr(msg);
+    } finally {
+      setIsAnalyzing(false);
     }
   };
 
@@ -656,9 +1014,20 @@ function CodingWorkspace({
     setIsSubmitting(true);
     setShowConsole(true);
     setConsoleTab("result");
+    setConsoleMode("submit");
+    setComplexityAnalysis(null);
     setOutputStderr("");
-    setOutputStdout("Submitting to SPURA judge (grading sample + hidden test cases)...");
-    setRunVerdict("Queued");
+    setOutputStdout("");
+    setRunVerdict("Judging");
+    setSubmitSummary({
+      status: "queued",
+      verdict: "queued",
+      verdictPretty: "Judging...",
+      runtimeMs: null,
+      testsPassed: null,
+      testsTotal: null,
+      score: null,
+    });
 
     try {
       const idempotencyKey =
@@ -679,9 +1048,19 @@ function CodingWorkspace({
 
       if (!res.ok) {
         if (res.status === 401 || res.status === 403) {
-          setOutputStdout("");
-          setOutputStderr("Sign in with an active SPURA cohort account to submit solutions to the database judge.");
+          const msg = "Sign in with an active SPURA cohort account to submit solutions against hidden test cases.";
+          setOutputStderr(msg);
           setRunVerdict("Auth Required");
+          setSubmitSummary({
+            status: "failed",
+            verdict: "auth_required",
+            verdictPretty: "Enrollment Required",
+            runtimeMs: null,
+            testsPassed: null,
+            testsTotal: null,
+            score: null,
+            message: msg,
+          });
           return;
         }
         const errBody = await res.json().catch(() => ({}));
@@ -722,13 +1101,15 @@ function CodingWorkspace({
         .join(" ");
       setRunVerdict(verdictPretty);
       setExecutionTimeMs(finalSub.runtimeMs ?? null);
-
-      const passedInfo =
-        finalSub.testsPassed != null && finalSub.testsTotal != null
-          ? `Tests Passed: ${finalSub.testsPassed} / ${finalSub.testsTotal}\n`
-          : "";
-      const scoreInfo = finalSub.score != null ? `Score: ${finalSub.score}%\n` : "";
-      setOutputStdout(`${passedInfo}${scoreInfo}Verdict: ${verdictPretty}`);
+      setSubmitSummary({
+        status: finalSub.status,
+        verdict: verdictRaw,
+        verdictPretty,
+        runtimeMs: finalSub.runtimeMs ?? null,
+        testsPassed: finalSub.testsPassed ?? null,
+        testsTotal: finalSub.testsTotal ?? null,
+        score: finalSub.score ?? null,
+      });
 
       if (verdictRaw === "accepted") {
         recordActivity({ solves: 1 });
@@ -744,15 +1125,45 @@ function CodingWorkspace({
     } catch (err: unknown) {
       if (!isMountedRef.current || seq !== submitSeqRef.current) return;
       const msg = err instanceof Error ? err.message : String(err);
-      setOutputStdout("");
       setOutputStderr(msg);
       setRunVerdict("Error");
+      setSubmitSummary({
+        status: "failed",
+        verdict: "error",
+        verdictPretty: "Submission Error",
+        runtimeMs: null,
+        testsPassed: null,
+        testsTotal: null,
+        score: null,
+        message: msg,
+      });
     } finally {
       if (isMountedRef.current && seq === submitSeqRef.current) {
         setIsSubmitting(false);
       }
     }
   };
+
+  // LeetCode keyboard shortcuts: Cmd/Ctrl + ' to Run, Cmd/Ctrl + Enter to Submit
+  const runShortcutRef = useRef(handleFastRun);
+  const submitShortcutRef = useRef(handleSubmitToDatabase);
+  runShortcutRef.current = handleFastRun;
+  submitShortcutRef.current = handleSubmitToDatabase;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      if (e.key === "'") {
+        e.preventDefault();
+        if (!isRunning && !isSubmitting) void runShortcutRef.current();
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        if (!isRunning && !isSubmitting) void submitShortcutRef.current();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isRunning, isSubmitting]);
 
   // Extract diagram data from current step
   const currentStep: TraceStep | undefined = traceResult?.steps?.[currentStepIndex];
@@ -766,12 +1177,23 @@ function CodingWorkspace({
       ? buildRecursionTree(traceResult.steps, currentStepIndex)
       : null;
 
+  const activeTestCase = testCases[activeCaseIndex] || testCases[0];
+  const activeCaseResult = caseResults[activeResultCaseIndex] || caseResults[0];
+  const passedCaseCount = caseResults.filter((r) => r.passed === true).length;
+  const checkedCaseCount = caseResults.filter((r) => r.passed !== null).length;
+
   return (
     <div className="responsive-coding-shell">
-      {/* Main 2-Pane Workspace: Left (Problem / Diagram) | Right (Editor & Console) */}
-      <div className="responsive-coding-workspace">
+      {/* Main 2-Pane LeetCode-style Split Workspace */}
+      <div className="responsive-coding-workspace" ref={workspaceRef}>
         {/* ================= LEFT PANE: Tabs [Description] [Visual Diagram] [Submissions] ================= */}
-        <div className="responsive-coding-pane-left">
+        <div
+          className="responsive-coding-pane-left"
+          style={{
+            width: `${leftPanePct}%`,
+            flexShrink: 0,
+          }}
+        >
           {/* Top Tabs Bar */}
           <div
             style={{
@@ -780,18 +1202,40 @@ function CodingWorkspace({
               alignItems: "center",
               justifyContent: "space-between",
               gap: "0.4rem",
-              padding: "0.35rem 0.75rem",
-              minHeight: "44px",
+              padding: "0.3rem 0.65rem",
+              minHeight: "42px",
               backgroundColor: "var(--bg-surface-elevated)",
               borderBottom: "1px solid var(--border-subtle)",
             }}
           >
-            <div style={{ display: "flex", gap: "0.25rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.2rem" }}>
+              {backHref && (
+                <Link
+                  href={backHref}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "0.25rem",
+                    padding: "0.3rem 0.55rem",
+                    marginRight: "0.25rem",
+                    borderRadius: "6px",
+                    border: "1px solid var(--border-subtle)",
+                    backgroundColor: "var(--bg-surface)",
+                    color: "var(--text-secondary)",
+                    fontSize: "0.73rem",
+                    fontWeight: 600,
+                    textDecoration: "none",
+                  }}
+                >
+                  <span>←</span>
+                  <span>{backLabel || "Sheet"}</span>
+                </Link>
+              )}
               <button
                 onClick={() => setActiveLeftTab("description")}
                 style={{
-                  padding: "0.45rem 0.85rem",
-                  fontSize: "0.8rem",
+                  padding: "0.42rem 0.75rem",
+                  fontSize: "0.78rem",
                   fontWeight: activeLeftTab === "description" ? 600 : 500,
                   color: activeLeftTab === "description" ? "var(--text-primary)" : "var(--text-secondary)",
                   borderBottom: activeLeftTab === "description" ? "2px solid var(--brand-primary)" : "2px solid transparent",
@@ -1252,15 +1696,109 @@ function CodingWorkspace({
 
               {/* Constraints */}
               {selectedProblem.constraints.length > 0 && (
-                <div style={{ marginBottom: "1rem" }}>
+                <div style={{ marginBottom: "1.25rem" }}>
                   <div style={{ fontSize: "0.85rem", fontWeight: 600, color: "var(--text-primary)", marginBottom: "0.4rem" }}>
                     Constraints:
                   </div>
                   <ul style={{ paddingLeft: "1.2rem", fontSize: "0.85rem", color: "var(--text-secondary)", lineHeight: 1.6 }}>
                     {selectedProblem.constraints.map((c, i) => (
-                      <li key={i}>{c}</li>
+                      <li key={i} style={{ fontFamily: "monospace", fontSize: "0.8rem" }}>{c}</li>
                     ))}
                   </ul>
+                </div>
+              )}
+
+              {/* LeetCode-style Company Chips & Collapsible Hint Accordions */}
+              {selectedProblem.companies.length > 0 && (
+                <div
+                  style={{
+                    marginTop: "1.25rem",
+                    paddingTop: "1rem",
+                    borderTop: "1px solid var(--border-subtle)",
+                  }}
+                >
+                  <div style={{ fontSize: "0.75rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "0.5rem" }}>
+                    Companies
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
+                    {selectedProblem.companies.map((comp) => (
+                      <span
+                        key={comp}
+                        style={{
+                          fontSize: "0.72rem",
+                          padding: "3px 10px",
+                          borderRadius: "999px",
+                          backgroundColor: "var(--bg-surface-elevated)",
+                          border: "1px solid var(--border-subtle)",
+                          color: "var(--text-secondary)",
+                          fontWeight: 500,
+                        }}
+                      >
+                        {comp}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {selectedProblem.hints && selectedProblem.hints.length > 0 && (
+                <div
+                  style={{
+                    marginTop: "1rem",
+                    paddingTop: "0.75rem",
+                    borderTop: "1px solid var(--border-subtle)",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "0.45rem",
+                  }}
+                >
+                  {selectedProblem.hints.map((h) => {
+                    const isOpen = Boolean(openHints[h.sequence]);
+                    return (
+                      <div
+                        key={h.sequence}
+                        style={{
+                          border: "1px solid var(--border-subtle)",
+                          borderRadius: "8px",
+                          backgroundColor: "var(--bg-surface-elevated)",
+                          overflow: "hidden",
+                        }}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setOpenHints((prev) => ({ ...prev, [h.sequence]: !prev[h.sequence] }))}
+                          style={{
+                            width: "100%",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            padding: "0.55rem 0.85rem",
+                            fontSize: "0.8rem",
+                            fontWeight: 600,
+                            color: "var(--text-primary)",
+                            backgroundColor: "transparent",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <span>💡 Hint {h.sequence}</span>
+                          <span style={{ color: "var(--text-muted)", fontSize: "0.75rem" }}>{isOpen ? "▴" : "▾"}</span>
+                        </button>
+                        {isOpen && (
+                          <div
+                            style={{
+                              padding: "0.6rem 0.85rem 0.75rem",
+                              borderTop: "1px solid var(--border-subtle)",
+                              fontSize: "0.82rem",
+                              lineHeight: 1.55,
+                              color: "var(--text-secondary)",
+                            }}
+                          >
+                            {h.hint}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
@@ -1642,339 +2180,1059 @@ function CodingWorkspace({
           )}
         </div>
 
-        {/* ================= RIGHT PANE: Code Editor & Execution (Clean & Spacious) ================= */}
+        {/* Vertical Drag Splitter (Left Pane <-> Right Pane, LeetCode Dynamic Layout) */}
+        <div
+          className="lc-splitter-v"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Drag to resize problem and editor panes"
+          data-active={isResizingSplit ? "true" : "false"}
+          onPointerDown={(e) => {
+            e.preventDefault();
+            const container = workspaceRef.current;
+            if (!container) return;
+            setIsResizingSplit(true);
+            const onMove = (ev: PointerEvent) => {
+              const rect = container.getBoundingClientRect();
+              if (rect.width <= 0) return;
+              const pct = ((ev.clientX - rect.left) / rect.width) * 100;
+              setLeftPanePct(Math.min(68, Math.max(28, Math.round(pct * 10) / 10)));
+            };
+            const onUp = () => {
+              setIsResizingSplit(false);
+              window.removeEventListener("pointermove", onMove);
+              window.removeEventListener("pointerup", onUp);
+            };
+            window.addEventListener("pointermove", onMove);
+            window.addEventListener("pointerup", onUp);
+          }}
+        >
+          <span className="lc-splitter-v-pill" />
+        </div>
+
+        {/* ================= RIGHT PANE: Code Editor Card + Console Card ================= */}
         <div className="responsive-coding-pane-right">
-          {/* Editor Header Bar */}
-          <div
-            style={{
-              display: "flex",
-              flexWrap: "wrap",
-              alignItems: "center",
-              justifyContent: "space-between",
-              gap: "0.4rem",
-              padding: "0.35rem 0.75rem",
-              minHeight: "44px",
-              backgroundColor: "var(--bg-surface-elevated)",
-              borderBottom: "1px solid var(--border-subtle)",
-            }}
-          >
-            {/* Language Selector */}
-            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
-              <select
-                value={language}
-                onChange={(e) => handleLanguageChange(e.target.value as EditorLanguage)}
-                style={{
-                  backgroundColor: "var(--bg-surface)",
-                  color: "var(--text-primary)",
-                  border: "1px solid var(--border-subtle)",
-                  padding: "4px 8px",
-                  borderRadius: "var(--radius-sm)",
-                  fontSize: "0.75rem",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
-              >
-                <option value="python">Python 3 (Visual Trace)</option>
-                <option value="cpp">C++ (G++ 14 • Fast Run)</option>
-                <option value="java">Java (JDK 21 • Fast Run)</option>
-              </select>
-
-              <button
-                onClick={() => {
-                  saveCodeDraft(selectedProblem, language, "");
-                  setCode(buildStarterTemplate(selectedProblem.title, language, selectedProblem.defaultStdin));
-                }}
-                title="Reset starter template"
-                style={{
-                  backgroundColor: "transparent",
-                  color: "var(--text-muted)",
-                  padding: "4px 6px",
-                  fontSize: "0.75rem",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: "3px",
-                }}
-              >
-                <span>↺</span>
-                <span>Reset</span>
-              </button>
-            </div>
-
-            {/* Quick Actions (Run, Submit to DB & Animate) */}
-            <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
-              <button
-                onClick={handleFastRun}
-                disabled={isRunning || isSubmitting}
-                style={{
-                  padding: "5px 12px",
-                  backgroundColor: "var(--bg-surface)",
-                  border: "1px solid var(--border-subtle)",
-                  color: "var(--text-primary)",
-                  borderRadius: "var(--radius-sm)",
-                  fontSize: "0.8rem",
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
-              >
-                {isRunning ? "Running..." : "Run"}
-              </button>
-
-              {selectedProblem.dbId ? (
-                <button
-                  onClick={handleSubmitToDatabase}
-                  disabled={isSubmitting || isRunning}
-                  title="Submit to SPURA Judge & save to PostgreSQL"
+          {/* TOP CARD: Code Editor */}
+          <div className="lc-editor-card">
+            {/* Editor Header Bar */}
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: "0.4rem",
+                padding: "0.3rem 0.7rem",
+                minHeight: "42px",
+                backgroundColor: "var(--bg-surface-elevated)",
+                borderBottom: "1px solid var(--border-subtle)",
+              }}
+            >
+              {/* Language Selector + Reset */}
+              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                <span
                   style={{
-                    padding: "5px 12px",
-                    backgroundColor: "rgba(16, 185, 129, 0.14)",
-                    border: "1px solid rgba(16, 185, 129, 0.45)",
-                    color: "var(--accent-emerald)",
-                    borderRadius: "var(--radius-sm)",
-                    fontSize: "0.8rem",
+                    fontSize: "0.74rem",
                     fontWeight: 700,
-                    cursor: "pointer",
+                    color: "var(--accent-emerald)",
+                    fontFamily: "monospace",
+                    paddingRight: "2px",
                   }}
                 >
-                  {isSubmitting ? "Judging..." : "Submit"}
-                </button>
-              ) : (
-                <button
-                  onClick={() => {
-                    setShowConsole(true);
-                    setConsoleTab("result");
-                    setOutputStdout("");
-                    setOutputStderr(
-                      "Graded Submit (hidden test cases & 450+ Company OA Sheet) unlocks with an active Batch 2.0 enrollment. Visit /courses/complete-placement-batch-2 or check /my/orders if your UTR is pending verification."
-                    );
-                    setRunVerdict("Enrollment Required");
-                  }}
-                  title="Enroll in Batch 2.0 to unlock graded Submit & hidden test cases"
+                  &lt;/&gt;
+                </span>
+                <select
+                  value={language}
+                  onChange={(e) => handleLanguageChange(e.target.value as EditorLanguage)}
                   style={{
-                    padding: "5px 12px",
-                    backgroundColor: "rgba(16, 185, 129, 0.08)",
-                    border: "1px solid rgba(16, 185, 129, 0.3)",
-                    color: "var(--accent-emerald)",
-                    borderRadius: "var(--radius-sm)",
-                    fontSize: "0.8rem",
+                    backgroundColor: "var(--bg-surface)",
+                    color: "var(--text-primary)",
+                    border: "1px solid var(--border-subtle)",
+                    padding: "4px 8px",
+                    borderRadius: "6px",
+                    fontSize: "0.75rem",
                     fontWeight: 600,
                     cursor: "pointer",
                   }}
                 >
-                  🔒 Submit
-                </button>
-              )}
+                  <option value="python">Python 3</option>
+                  <option value="cpp">C++ (G++ 14)</option>
+                  <option value="java">Java (JDK 21)</option>
+                </select>
 
-              <button
-                onClick={handleRunAndAnimate}
-                disabled={isTracing}
-                style={{
-                  padding: "5px 14px",
-                  background: "var(--brand-gradient)",
-                  color: "var(--brand-on-primary)",
-                  borderRadius: "var(--radius-sm)",
-                  fontSize: "0.8rem",
-                  fontWeight: 700,
-                  boxShadow: "var(--brand-glow)",
-                  cursor: "pointer",
+                <button
+                  onClick={() => {
+                    saveCodeDraft(selectedProblem, language, "");
+                    setCode(buildStarterTemplate(selectedProblem.title, language, selectedProblem.defaultStdin));
+                  }}
+                  title="Reset to default code definition"
+                  style={{
+                    backgroundColor: "transparent",
+                    color: "var(--text-muted)",
+                    padding: "4px 7px",
+                    borderRadius: "5px",
+                    fontSize: "0.74rem",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: "3px",
+                    cursor: "pointer",
+                  }}
+                >
+                  <span>↺</span>
+                  <span>Reset</span>
+                </button>
+              </div>
+
+              {/* LeetCode Toolbar Actions: Complexity | Run | Submit | Animate Diagram */}
+              <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                {selectedProblem.dbId && (
+                  <button
+                    onClick={handleAnalyzeComplexity}
+                    disabled={isAnalyzing || isRunning || isSubmitting}
+                    title="Analyze Time & Space Complexity"
+                    style={{
+                      padding: "5px 10px",
+                      backgroundColor: "var(--bg-surface)",
+                      border: "1px solid var(--border-subtle)",
+                      color: "var(--text-secondary)",
+                      borderRadius: "6px",
+                      fontSize: "0.76rem",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "4px",
+                    }}
+                  >
+                    <span>◔</span>
+                    <span>{isAnalyzing ? "Analyzing..." : "Complexity"}</span>
+                  </button>
+                )}
+
+                <button
+                  onClick={handleFastRun}
+                  disabled={isRunning || isSubmitting}
+                  title="Run Testcases (Ctrl/Cmd + ')"
+                  style={{
+                    padding: "5px 12px",
+                    backgroundColor: "var(--bg-surface)",
+                    border: "1px solid var(--border-strong)",
+                    color: "var(--text-primary)",
+                    borderRadius: "6px",
+                    fontSize: "0.78rem",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "5px",
+                  }}
+                >
+                  <span style={{ fontSize: "0.68rem", color: "var(--text-secondary)" }}>▶</span>
+                  <span>{isRunning && !isTracing ? "Running..." : "Run"}</span>
+                </button>
+
+                {selectedProblem.dbId ? (
+                  <button
+                    onClick={handleSubmitToDatabase}
+                    disabled={isSubmitting || isRunning}
+                    title="Submit solution (Ctrl/Cmd + Enter)"
+                    style={{
+                      padding: "5px 13px",
+                      backgroundColor: "rgba(16, 185, 129, 0.16)",
+                      border: "1px solid rgba(16, 185, 129, 0.5)",
+                      color: "var(--accent-emerald)",
+                      borderRadius: "6px",
+                      fontSize: "0.78rem",
+                      fontWeight: 700,
+                      cursor: "pointer",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      gap: "5px",
+                    }}
+                  >
+                    <span>☁</span>
+                    <span>{isSubmitting ? "Judging..." : "Submit"}</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={() => {
+                      setShowConsole(true);
+                      setConsoleTab("result");
+                      setConsoleMode("submit");
+                      setSubmitSummary({
+                        status: "failed",
+                        verdict: "enrollment_required",
+                        verdictPretty: "Enrollment Required",
+                        runtimeMs: null,
+                        testsPassed: null,
+                        testsTotal: null,
+                        score: null,
+                        message:
+                          "Graded Submit (hidden test cases & 450+ Company OA Sheet) unlocks with an active Batch 2.0 enrollment. Visit /courses/complete-placement-batch-2 or check /my/orders if your UTR is pending verification.",
+                      });
+                      setRunVerdict("Enrollment Required");
+                    }}
+                    title="Enroll in Batch 2.0 to unlock graded Submit & hidden test cases"
+                    style={{
+                      padding: "5px 12px",
+                      backgroundColor: "rgba(16, 185, 129, 0.08)",
+                      border: "1px solid rgba(16, 185, 129, 0.3)",
+                      color: "var(--accent-emerald)",
+                      borderRadius: "6px",
+                      fontSize: "0.78rem",
+                      fontWeight: 600,
+                      cursor: "pointer",
+                    }}
+                  >
+                    🔒 Submit
+                  </button>
+                )}
+
+                <button
+                  onClick={handleRunAndAnimate}
+                  disabled={isTracing}
+                  title="Step-by-step Visual Memory Diagram"
+                  style={{
+                    padding: "5px 13px",
+                    background: "var(--brand-gradient)",
+                    color: "var(--brand-on-primary)",
+                    borderRadius: "6px",
+                    fontSize: "0.78rem",
+                    fontWeight: 700,
+                    boxShadow: "var(--brand-glow)",
+                    cursor: "pointer",
+                  }}
+                >
+                  {isTracing ? "Animating..." : "✦ Animate"}
+                </button>
+              </div>
+            </div>
+
+            {/* Monaco Editor Container */}
+            <div style={{ flex: 1, minHeight: "160px", position: "relative" }}>
+              <Editor
+                height="100%"
+                language={language === "cpp" ? "cpp" : language === "javascript" ? "javascript" : language === "java" ? "java" : "python"}
+                theme={isDarkTheme ? "vs-dark" : "light"}
+                value={code}
+                onChange={(val) => {
+                  const next = val || "";
+                  setCode(next);
+                  saveCodeDraft(selectedProblem, language, next);
                 }}
-              >
-                {isTracing ? "Animating..." : "Animate Diagram"}
-              </button>
+                onMount={handleEditorDidMount}
+                options={{
+                  fontSize: 14,
+                  fontFamily: "JetBrains Mono, Menlo, Monaco, 'Courier New', monospace",
+                  lineNumbers: "on",
+                  minimap: { enabled: false },
+                  scrollBeyondLastLine: false,
+                  tabSize: 4,
+                  automaticLayout: true,
+                  padding: { top: 12, bottom: 12 },
+                }}
+              />
             </div>
           </div>
 
-          {/* Monaco Editor Container */}
-          <div style={{ flex: 1, minHeight: "240px", position: "relative" }}>
-            <Editor
-              height="100%"
-              language={language === "cpp" ? "cpp" : language === "javascript" ? "javascript" : language === "java" ? "java" : "python"}
-              theme={isDarkTheme ? "vs-dark" : "light"}
-              value={code}
-              onChange={(val) => {
-                const next = val || "";
-                setCode(next);
-                saveCodeDraft(selectedProblem, language, next);
+          {/* Horizontal Drag Splitter (Editor Card <-> Console Card) */}
+          {showConsole ? (
+            <div
+              className="lc-splitter-h"
+              role="separator"
+              aria-orientation="horizontal"
+              aria-label="Drag to resize output console"
+              title="Drag up or down to resize console"
+              data-active={isResizingConsole ? "true" : "false"}
+              onPointerDown={(e) => {
+                e.preventDefault();
+                const startY = e.clientY;
+                const startH = consoleHeight;
+                setIsResizingConsole(true);
+                const onMove = (ev: PointerEvent) => {
+                  const maxH = Math.max(280, Math.round(window.innerHeight * 0.68));
+                  const nextH = Math.min(maxH, Math.max(135, startH + (startY - ev.clientY)));
+                  setConsoleHeight(nextH);
+                };
+                const onUp = () => {
+                  setIsResizingConsole(false);
+                  window.removeEventListener("pointermove", onMove);
+                  window.removeEventListener("pointerup", onUp);
+                };
+                window.addEventListener("pointermove", onMove);
+                window.addEventListener("pointerup", onUp);
               }}
-              onMount={handleEditorDidMount}
-              options={{
-                fontSize: 14,
-                fontFamily: "JetBrains Mono, Menlo, Monaco, 'Courier New', monospace",
-                lineNumbers: "on",
-                minimap: { enabled: false },
-                scrollBeyondLastLine: false,
-                tabSize: 4,
-                automaticLayout: true,
-                padding: { top: 12, bottom: 12 },
-              }}
-            />
-          </div>
+            >
+              <span className="lc-splitter-h-pill" />
+            </div>
+          ) : (
+            <div style={{ height: "6px", flexShrink: 0 }} />
+          )}
 
-          {/* Bottom Console Drawer (Resizable LeetCode-style output panel) */}
+          {/* BOTTOM CARD: LeetCode-Style [Testcase | Test Result] Console */}
           <div
+            className="lc-console-card"
             style={{
-              display: "flex",
-              flexDirection: "column",
-              flexShrink: 0,
-              backgroundColor: "var(--bg-surface)",
-              borderTop: "1px solid var(--border-subtle)",
-              height: showConsole ? `${consoleHeight}px` : "36px",
+              height: showConsole ? `${consoleHeight}px` : "38px",
               transition: isResizingConsole ? "none" : "height 0.15s ease",
-              overflow: "hidden",
             }}
           >
-            {/* Drag-to-resize handle */}
-            {showConsole && (
-              <div
-                role="separator"
-                aria-orientation="horizontal"
-                aria-label="Drag to resize output console"
-                title="Drag up or down to resize output"
-                onPointerDown={(e) => {
-                  e.preventDefault();
-                  const startY = e.clientY;
-                  const startH = consoleHeight;
-                  setIsResizingConsole(true);
-                  const onMove = (ev: PointerEvent) => {
-                    const maxH = Math.max(260, Math.round(window.innerHeight * 0.65));
-                    const nextH = Math.min(maxH, Math.max(120, startH + (startY - ev.clientY)));
-                    setConsoleHeight(nextH);
-                  };
-                  const onUp = () => {
-                    setIsResizingConsole(false);
-                    window.removeEventListener("pointermove", onMove);
-                    window.removeEventListener("pointerup", onUp);
-                  };
-                  window.addEventListener("pointermove", onMove);
-                  window.addEventListener("pointerup", onUp);
-                }}
-                style={{
-                  height: "7px",
-                  cursor: "row-resize",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  backgroundColor: isResizingConsole ? "rgba(245, 158, 11, 0.25)" : "var(--bg-surface-elevated)",
-                  flexShrink: 0,
-                  userSelect: "none",
-                  touchAction: "none",
-                }}
-              >
-                <span
-                  style={{
-                    width: "36px",
-                    height: "3px",
-                    borderRadius: "999px",
-                    backgroundColor: isResizingConsole ? "var(--accent-amber)" : "var(--border-strong)",
-                  }}
-                />
-              </div>
-            )}
-            {/* Console Toolbar */}
+            {/* Console Header Bar */}
             <div
               style={{
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "space-between",
-                padding: "0 1rem",
-                height: "36px",
+                padding: "0 0.75rem",
+                height: "38px",
+                flexShrink: 0,
                 backgroundColor: "var(--bg-surface-elevated)",
                 borderBottom: showConsole ? "1px solid var(--border-subtle)" : "none",
               }}
             >
-              <div style={{ display: "flex", gap: "0.25rem" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
                 <button
-                  onClick={() => {
-                    setShowConsole(true);
-                    setConsoleTab("result");
-                  }}
-                  style={{
-                    padding: "3px 10px",
-                    fontSize: "0.75rem",
-                    fontWeight: 600,
-                    borderRadius: "4px",
-                    color: consoleTab === "result" ? "var(--text-primary)" : "var(--text-muted)",
-                    backgroundColor: consoleTab === "result" && showConsole ? "var(--bg-surface)" : "transparent",
-                  }}
-                >
-                  Result {runVerdict && `(${runVerdict})`}
-                </button>
-
-                <button
+                  type="button"
                   onClick={() => {
                     setShowConsole(true);
                     setConsoleTab("testcase");
                   }}
                   style={{
-                    padding: "3px 10px",
-                    fontSize: "0.75rem",
-                    fontWeight: 600,
-                    borderRadius: "4px",
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "5px",
+                    padding: "4px 10px",
+                    fontSize: "0.76rem",
+                    fontWeight: consoleTab === "testcase" ? 700 : 500,
+                    borderRadius: "6px",
                     color: consoleTab === "testcase" ? "var(--text-primary)" : "var(--text-muted)",
                     backgroundColor: consoleTab === "testcase" && showConsole ? "var(--bg-surface)" : "transparent",
+                    cursor: "pointer",
                   }}
                 >
-                  Testcase
+                  <span style={{ color: "var(--accent-emerald)", fontSize: "0.78rem" }}>☑</span>
+                  <span>Testcase</span>
+                </button>
+
+                <span style={{ color: "var(--border-strong)", fontSize: "0.75rem" }}>|</span>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowConsole(true);
+                    setConsoleTab("result");
+                  }}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "6px",
+                    padding: "4px 10px",
+                    fontSize: "0.76rem",
+                    fontWeight: consoleTab === "result" ? 700 : 500,
+                    borderRadius: "6px",
+                    color: consoleTab === "result" ? "var(--text-primary)" : "var(--text-muted)",
+                    backgroundColor: consoleTab === "result" && showConsole ? "var(--bg-surface)" : "transparent",
+                    cursor: "pointer",
+                  }}
+                >
+                  <span style={{ color: "var(--accent-emerald)", fontFamily: "monospace", fontWeight: 700 }}>&gt;_</span>
+                  <span>Test Result</span>
+                  {(isRunning || isSubmitting) && (
+                    <span
+                      style={{
+                        width: "7px",
+                        height: "7px",
+                        borderRadius: "50%",
+                        backgroundColor: "var(--accent-amber)",
+                      }}
+                    />
+                  )}
+                  {!isRunning && !isSubmitting && runVerdict && (
+                    <span
+                      style={{
+                        width: "7px",
+                        height: "7px",
+                        borderRadius: "50%",
+                        backgroundColor:
+                          runVerdict === "Accepted" || runVerdict === "Finished"
+                            ? "var(--accent-emerald)"
+                            : "var(--accent-rose)",
+                      }}
+                    />
+                  )}
                 </button>
               </div>
 
-              <div style={{ display: "flex", alignItems: "center", gap: "0.75rem" }}>
-                {executionTimeMs !== null && (
-                  <span style={{ fontSize: "0.7rem", color: "var(--text-muted)" }}>
-                    Runtime: {executionTimeMs} ms
+              <div style={{ display: "flex", alignItems: "center", gap: "0.65rem" }}>
+                {executionTimeMs !== null && !isRunning && !isSubmitting && (
+                  <span
+                    style={{
+                      fontSize: "0.71rem",
+                      color: "var(--text-muted)",
+                      fontFamily: "monospace",
+                      padding: "1px 7px",
+                      borderRadius: "999px",
+                      backgroundColor: "var(--bg-surface)",
+                      border: "1px solid var(--border-subtle)",
+                    }}
+                  >
+                    {executionTimeMs} ms
                   </span>
                 )}
                 <button
+                  type="button"
                   onClick={() => setShowConsole(!showConsole)}
+                  aria-label={showConsole ? "Collapse console" : "Expand console"}
                   style={{
                     color: "var(--text-muted)",
                     fontSize: "0.75rem",
-                    padding: "2px 6px",
+                    padding: "2px 7px",
+                    borderRadius: "5px",
+                    cursor: "pointer",
                   }}
                 >
-                  {showConsole ? "▼ Console" : "▲ Console"}
+                  {showConsole ? "▾" : "▴"}
                 </button>
               </div>
             </div>
 
-            {/* Console Drawer Body */}
+            {/* Console Body */}
             {showConsole && (
-              <div style={{ flex: 1, padding: "0.85rem", overflowY: "auto", fontFamily: "monospace", fontSize: "0.8rem", backgroundColor: "var(--bg-code)" }}>
-                {consoleTab === "result" ? (
-                  <div>
-                    {outputStderr && (
-                      <div style={{ color: "var(--accent-rose)", marginBottom: "0.4rem" }}>
-                        ⚠️ {outputStderr}
+              <div
+                style={{
+                  flex: 1,
+                  padding: "0.85rem 1rem",
+                  overflowY: "auto",
+                  backgroundColor: "var(--bg-surface)",
+                }}
+              >
+                {consoleTab === "testcase" ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+                    {/* Case Tabs Row: [Case 1] [Case 2] [+] */}
+                    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.5rem", flexWrap: "wrap" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                        {testCases.map((tc, idx) => {
+                          const isActive = idx === activeCaseIndex;
+                          return (
+                            <div
+                              key={tc.id}
+                              style={{
+                                display: "inline-flex",
+                                alignItems: "center",
+                                borderRadius: "7px",
+                                backgroundColor: isActive ? "var(--bg-surface-elevated)" : "transparent",
+                                border: isActive ? "1px solid var(--border-strong)" : "1px solid transparent",
+                              }}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveCaseIndex(idx);
+                                  setStdin(tc.stdin);
+                                }}
+                                style={{
+                                  padding: "4px 11px",
+                                  fontSize: "0.76rem",
+                                  fontWeight: isActive ? 600 : 500,
+                                  color: isActive ? "var(--text-primary)" : "var(--text-muted)",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                {tc.label}
+                              </button>
+                              {tc.isCustom && testCases.length > 1 && (
+                                <button
+                                  type="button"
+                                  title="Remove custom case"
+                                  onClick={() => {
+                                    const next = testCases
+                                      .filter((_, i) => i !== idx)
+                                      .map((item, i) => ({ ...item, label: `Case ${i + 1}` }));
+                                    const nextIdx = Math.min(activeCaseIndex, next.length - 1);
+                                    setTestCases(next);
+                                    setActiveCaseIndex(nextIdx);
+                                    setStdin(next[nextIdx]?.stdin ?? "");
+                                  }}
+                                  style={{
+                                    padding: "0 6px 0 0",
+                                    fontSize: "0.75rem",
+                                    color: "var(--text-muted)",
+                                    cursor: "pointer",
+                                  }}
+                                >
+                                  ×
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })}
+                        {testCases.length < 8 && (
+                          <button
+                            type="button"
+                            title="Clone as new custom testcase"
+                            onClick={() => {
+                              const base = activeTestCase?.stdin ?? stdin;
+                              const nextNum = testCases.length + 1;
+                              const added: ConsoleTestCase = {
+                                id: `custom-${Date.now()}`,
+                                label: `Case ${nextNum}`,
+                                stdin: base,
+                                isCustom: true,
+                              };
+                              const next = [...testCases, added];
+                              setTestCases(next);
+                              setActiveCaseIndex(next.length - 1);
+                              setStdin(base);
+                            }}
+                            style={{
+                              padding: "3px 9px",
+                              borderRadius: "7px",
+                              border: "1px solid var(--border-subtle)",
+                              color: "var(--text-secondary)",
+                              fontSize: "0.82rem",
+                              fontWeight: 600,
+                              cursor: "pointer",
+                            }}
+                          >
+                            +
+                          </button>
+                        )}
                       </div>
-                    )}
-                    {outputStdout ? (
-                      <pre style={{ margin: 0, color: "var(--accent-cyan)", whiteSpace: "pre-wrap" }}>{outputStdout}</pre>
-                    ) : (
-                      <span style={{ color: "var(--text-muted)", fontStyle: "italic" }}>
-                        Click &quot;Run&quot; or &quot;Animate Diagram&quot; to test your code.
-                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const defaults = buildDefaultTestCases(selectedProblem);
+                          setTestCases(defaults);
+                          setActiveCaseIndex(0);
+                          setStdin(defaults[0]?.stdin ?? "");
+                        }}
+                        style={{
+                          fontSize: "0.72rem",
+                          color: "var(--text-muted)",
+                          cursor: "pointer",
+                        }}
+                      >
+                        Reset Cases
+                      </button>
+                    </div>
+
+                    {/* Active Case Stdin Editor */}
+                    <div>
+                      <div
+                        style={{
+                          fontSize: "0.72rem",
+                          fontWeight: 600,
+                          color: "var(--text-muted)",
+                          fontFamily: "monospace",
+                          marginBottom: "0.35rem",
+                        }}
+                      >
+                        stdin =
+                      </div>
+                      <textarea
+                        rows={3}
+                        value={activeTestCase?.stdin ?? stdin}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setStdin(val);
+                          setTestCases((prev) =>
+                            prev.map((tc, i) =>
+                              i === activeCaseIndex ? { ...tc, stdin: val, isCustom: true } : tc
+                            )
+                          );
+                        }}
+                        placeholder="Enter testcase stdin..."
+                        spellCheck={false}
+                        style={{
+                          width: "100%",
+                          backgroundColor: "var(--bg-code)",
+                          color: "var(--text-primary)",
+                          border: "1px solid var(--border-subtle)",
+                          borderRadius: "8px",
+                          padding: "0.6rem 0.75rem",
+                          fontFamily: "JetBrains Mono, Menlo, Monaco, monospace",
+                          fontSize: "0.8rem",
+                          lineHeight: 1.5,
+                          resize: "vertical",
+                          outline: "none",
+                        }}
+                      />
+                    </div>
+
+                    {/* Sample Expected Output Preview */}
+                    {activeTestCase?.expected && !activeTestCase.isCustom && (
+                      <div>
+                        <div
+                          style={{
+                            fontSize: "0.72rem",
+                            fontWeight: 600,
+                            color: "var(--text-muted)",
+                            fontFamily: "monospace",
+                            marginBottom: "0.35rem",
+                          }}
+                        >
+                          expected =
+                        </div>
+                        <pre
+                          style={{
+                            margin: 0,
+                            backgroundColor: "var(--bg-code)",
+                            color: "var(--text-secondary)",
+                            border: "1px solid var(--border-subtle)",
+                            borderRadius: "8px",
+                            padding: "0.55rem 0.75rem",
+                            fontFamily: "JetBrains Mono, Menlo, Monaco, monospace",
+                            fontSize: "0.8rem",
+                            whiteSpace: "pre-wrap",
+                          }}
+                        >
+                          {activeTestCase.expected}
+                        </pre>
+                      </div>
                     )}
                   </div>
                 ) : (
-                  <div>
-                    <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginBottom: "4px" }}>
-                      Custom Stdin:
-                    </div>
-                    <textarea
-                      rows={4}
-                      value={stdin}
-                      onChange={(e) => setStdin(e.target.value)}
-                      placeholder="Enter custom test input..."
-                      style={{
-                        width: "100%",
-                        backgroundColor: "var(--bg-surface)",
-                        color: "var(--text-primary)",
-                        border: "1px solid var(--border-subtle)",
-                        borderRadius: "var(--radius-sm)",
-                        padding: "6px 8px",
-                        fontSize: "0.8rem",
-                        resize: "none",
-                      }}
-                    />
+                  /* ================= TEST RESULT TAB (LEETCODE STYLE) ================= */
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+                    {isRunning || isSubmitting ? (
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "0.65rem",
+                          padding: "0.5rem 0",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", color: "var(--text-secondary)", fontSize: "0.85rem", fontWeight: 600 }}>
+                          <span
+                            style={{
+                              width: "14px",
+                              height: "14px",
+                              border: "2px solid rgba(245, 158, 11, 0.25)",
+                              borderTopColor: "var(--brand-primary)",
+                              borderRadius: "50%",
+                              animation: "spin 0.9s linear infinite",
+                              display: "inline-block",
+                            }}
+                          />
+                          <span>
+                            {isSubmitting
+                              ? "Judging solution against sample & hidden testcases..."
+                              : "Running testcases..."}
+                          </span>
+                        </div>
+                        <div style={{ height: "38px", borderRadius: "8px", backgroundColor: "var(--bg-code)", border: "1px solid var(--border-subtle)", opacity: 0.65 }} />
+                        <div style={{ height: "54px", borderRadius: "8px", backgroundColor: "var(--bg-code)", border: "1px solid var(--border-subtle)", opacity: 0.45 }} />
+                      </div>
+                    ) : consoleMode === "submit" && submitSummary ? (
+                      /* ---------- GRADED SUBMIT RESULT CARD ---------- */
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+                        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
+                            <span
+                              style={{
+                                fontSize: "1.15rem",
+                                fontWeight: 800,
+                                letterSpacing: "-0.01em",
+                                color:
+                                  submitSummary.verdict === "accepted"
+                                    ? "var(--accent-emerald)"
+                                    : "var(--accent-rose)",
+                              }}
+                            >
+                              {submitSummary.verdict === "accepted" ? "✓ Accepted" : submitSummary.verdictPretty}
+                            </span>
+                            {submitSummary.testsPassed !== null && submitSummary.testsTotal !== null && (
+                              <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
+                                {submitSummary.testsPassed} / {submitSummary.testsTotal} testcases passed
+                              </span>
+                            )}
+                          </div>
+
+                          {selectedProblem.dbId && submitSummary.status === "completed" && (
+                            <button
+                              type="button"
+                              onClick={handleAnalyzeComplexity}
+                              disabled={isAnalyzing}
+                              style={{
+                                padding: "4px 10px",
+                                borderRadius: "6px",
+                                backgroundColor: "var(--bg-surface-elevated)",
+                                border: "1px solid var(--border-strong)",
+                                color: "var(--accent-amber)",
+                                fontSize: "0.74rem",
+                                fontWeight: 600,
+                                cursor: "pointer",
+                              }}
+                            >
+                              {isAnalyzing ? "Analyzing Big-O..." : "◔ Analyze Time & Space Complexity"}
+                            </button>
+                          )}
+                        </div>
+
+                        {submitSummary.message ? (
+                          <div
+                            style={{
+                              padding: "0.75rem 0.9rem",
+                              borderRadius: "8px",
+                              backgroundColor: "rgba(244, 63, 94, 0.08)",
+                              border: "1px solid rgba(244, 63, 94, 0.3)",
+                              color: "var(--text-secondary)",
+                              fontSize: "0.82rem",
+                              lineHeight: 1.55,
+                            }}
+                          >
+                            {submitSummary.message}
+                          </div>
+                        ) : (
+                          <div
+                            style={{
+                              display: "grid",
+                              gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+                              gap: "0.65rem",
+                            }}
+                          >
+                            <div
+                              style={{
+                                padding: "0.75rem 0.9rem",
+                                borderRadius: "8px",
+                                backgroundColor: "var(--bg-code)",
+                                border: "1px solid var(--border-subtle)",
+                              }}
+                            >
+                              <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginBottom: "2px" }}>
+                                Runtime
+                              </div>
+                              <div style={{ fontSize: "1rem", fontWeight: 700, color: "var(--text-primary)", fontFamily: "monospace" }}>
+                                {submitSummary.runtimeMs !== null ? `${submitSummary.runtimeMs} ms` : "—"}
+                              </div>
+                            </div>
+
+                            <div
+                              style={{
+                                padding: "0.75rem 0.9rem",
+                                borderRadius: "8px",
+                                backgroundColor: "var(--bg-code)",
+                                border: "1px solid var(--border-subtle)",
+                              }}
+                            >
+                              <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginBottom: "2px" }}>
+                                Testcases
+                              </div>
+                              <div style={{ fontSize: "1rem", fontWeight: 700, color: "var(--text-primary)", fontFamily: "monospace" }}>
+                                {submitSummary.testsPassed !== null && submitSummary.testsTotal !== null
+                                  ? `${submitSummary.testsPassed} / ${submitSummary.testsTotal}`
+                                  : submitSummary.verdict === "accepted"
+                                  ? "All Passed"
+                                  : "—"}
+                              </div>
+                            </div>
+
+                            {submitSummary.score !== null && (
+                              <div
+                                style={{
+                                  padding: "0.75rem 0.9rem",
+                                  borderRadius: "8px",
+                                  backgroundColor: "var(--bg-code)",
+                                  border: "1px solid var(--border-subtle)",
+                                }}
+                              >
+                                <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginBottom: "2px" }}>
+                                  Score
+                                </div>
+                                <div style={{ fontSize: "1rem", fontWeight: 700, color: "var(--accent-emerald)", fontFamily: "monospace" }}>
+                                  {submitSummary.score}%
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ) : caseResults.length > 0 ? (
+                      /* ---------- PER-CASE LEETCODE RUN VIEW ---------- */
+                      <div style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
+                        {/* Verdict Title + Runtime */}
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.5rem" }}>
+                          <div style={{ display: "flex", alignItems: "baseline", gap: "0.65rem" }}>
+                            <span
+                              style={{
+                                fontSize: "1.1rem",
+                                fontWeight: 800,
+                                letterSpacing: "-0.01em",
+                                color:
+                                  runVerdict === "Accepted" || runVerdict === "Finished"
+                                    ? "var(--accent-emerald)"
+                                    : "var(--accent-rose)",
+                              }}
+                            >
+                              {runVerdict || "Finished"}
+                            </span>
+                            {executionTimeMs !== null && (
+                              <span style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
+                                Runtime: {executionTimeMs} ms
+                              </span>
+                            )}
+                            {checkedCaseCount > 0 && (
+                              <span style={{ fontSize: "0.74rem", color: "var(--text-muted)" }}>
+                                · {passedCaseCount}/{checkedCaseCount} passed
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Case Pills with Pass/Fail Dots */}
+                        <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", flexWrap: "wrap" }}>
+                          {caseResults.map((cr, idx) => {
+                            const isSelected = idx === activeResultCaseIndex;
+                            const dotColor =
+                              cr.passed === false || cr.stderr
+                                ? "var(--accent-rose)"
+                                : "var(--accent-emerald)";
+                            return (
+                              <button
+                                key={cr.caseId}
+                                type="button"
+                                onClick={() => setActiveResultCaseIndex(idx)}
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "6px",
+                                  padding: "4px 11px",
+                                  borderRadius: "7px",
+                                  fontSize: "0.76rem",
+                                  fontWeight: isSelected ? 600 : 500,
+                                  backgroundColor: isSelected ? "var(--bg-surface-elevated)" : "transparent",
+                                  border: isSelected ? "1px solid var(--border-strong)" : "1px solid transparent",
+                                  color: isSelected ? "var(--text-primary)" : "var(--text-muted)",
+                                  cursor: "pointer",
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    width: "6px",
+                                    height: "6px",
+                                    borderRadius: "50%",
+                                    backgroundColor: dotColor,
+                                  }}
+                                />
+                                <span>{cr.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {/* Selected Case Details: Error / Input / Output / Expected */}
+                        {activeCaseResult && (
+                          <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
+                            {activeCaseResult.stderr && (
+                              <div>
+                                <div style={{ fontSize: "0.72rem", fontWeight: 600, color: "var(--accent-rose)", marginBottom: "0.3rem" }}>
+                                  Runtime / Compiler Error
+                                </div>
+                                <pre
+                                  style={{
+                                    margin: 0,
+                                    padding: "0.65rem 0.8rem",
+                                    borderRadius: "8px",
+                                    backgroundColor: "rgba(244, 63, 94, 0.08)",
+                                    border: "1px solid rgba(244, 63, 94, 0.35)",
+                                    color: "var(--accent-rose)",
+                                    fontFamily: "JetBrains Mono, Menlo, Monaco, monospace",
+                                    fontSize: "0.78rem",
+                                    lineHeight: 1.5,
+                                    whiteSpace: "pre-wrap",
+                                  }}
+                                >
+                                  {activeCaseResult.stderr}
+                                </pre>
+                              </div>
+                            )}
+
+                            <div>
+                              <div style={{ fontSize: "0.72rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                                Input
+                              </div>
+                              <pre
+                                style={{
+                                  margin: 0,
+                                  padding: "0.6rem 0.8rem",
+                                  borderRadius: "8px",
+                                  backgroundColor: "var(--bg-code)",
+                                  border: "1px solid var(--border-subtle)",
+                                  color: "var(--text-primary)",
+                                  fontFamily: "JetBrains Mono, Menlo, Monaco, monospace",
+                                  fontSize: "0.8rem",
+                                  lineHeight: 1.5,
+                                  whiteSpace: "pre-wrap",
+                                }}
+                              >
+                                {activeCaseResult.stdin || "(empty stdin)"}
+                              </pre>
+                            </div>
+
+                            {!activeCaseResult.stderr && (
+                              <div>
+                                <div style={{ fontSize: "0.72rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                                  Output
+                                </div>
+                                <pre
+                                  style={{
+                                    margin: 0,
+                                    padding: "0.6rem 0.8rem",
+                                    borderRadius: "8px",
+                                    backgroundColor: "var(--bg-code)",
+                                    border:
+                                      activeCaseResult.passed === false
+                                        ? "1px solid rgba(244, 63, 94, 0.45)"
+                                        : activeCaseResult.passed === true
+                                        ? "1px solid rgba(16, 185, 129, 0.35)"
+                                        : "1px solid var(--border-subtle)",
+                                    color:
+                                      activeCaseResult.passed === false
+                                        ? "var(--accent-rose)"
+                                        : "var(--text-primary)",
+                                    fontFamily: "JetBrains Mono, Menlo, Monaco, monospace",
+                                    fontSize: "0.8rem",
+                                    lineHeight: 1.5,
+                                    whiteSpace: "pre-wrap",
+                                  }}
+                                >
+                                  {activeCaseResult.stdout.trim().length > 0 ? (
+                                    activeCaseResult.stdout.replace(/\n$/, "")
+                                  ) : (
+                                    <span style={{ color: "var(--text-muted)", fontStyle: "italic" }}>
+                                      (no output printed to stdout)
+                                    </span>
+                                  )}
+                                </pre>
+                              </div>
+                            )}
+
+                            {activeCaseResult.expected !== undefined && (
+                              <div>
+                                <div style={{ fontSize: "0.72rem", fontWeight: 600, color: "var(--text-muted)", marginBottom: "0.3rem" }}>
+                                  Expected
+                                </div>
+                                <pre
+                                  style={{
+                                    margin: 0,
+                                    padding: "0.6rem 0.8rem",
+                                    borderRadius: "8px",
+                                    backgroundColor: "var(--bg-code)",
+                                    border: "1px solid var(--border-subtle)",
+                                    color: "var(--accent-emerald)",
+                                    fontFamily: "JetBrains Mono, Menlo, Monaco, monospace",
+                                    fontSize: "0.8rem",
+                                    lineHeight: 1.5,
+                                    whiteSpace: "pre-wrap",
+                                  }}
+                                >
+                                  {activeCaseResult.expected.replace(/\n$/, "")}
+                                </pre>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      /* ---------- IDLE EMPTY STATE ---------- */
+                      <div
+                        style={{
+                          display: "flex",
+                          flexDirection: "column",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          padding: "1.75rem 1rem",
+                          textAlign: "center",
+                          color: "var(--text-muted)",
+                          fontSize: "0.82rem",
+                          gap: "0.35rem",
+                        }}
+                      >
+                        <span>You must run or submit your code first.</span>
+                        <span style={{ fontSize: "0.73rem", opacity: 0.8 }}>
+                          Shortcut: <strong style={{ color: "var(--text-secondary)" }}>⌘/Ctrl + &apos;</strong> to Run ·{" "}
+                          <strong style={{ color: "var(--text-secondary)" }}>⌘/Ctrl + Enter</strong> to Submit
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Optional AI Complexity Result Card (shown below Run/Submit result when analyzed) */}
+                    {complexityAnalysis && (
+                      <div
+                        style={{
+                          padding: "0.85rem 1rem",
+                          borderRadius: "8px",
+                          backgroundColor: "var(--bg-code)",
+                          border: "1px solid var(--border-strong)",
+                          display: "flex",
+                          flexDirection: "column",
+                          gap: "0.55rem",
+                        }}
+                      >
+                        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: "0.4rem" }}>
+                          <span style={{ fontSize: "0.78rem", fontWeight: 700, color: "var(--text-primary)" }}>
+                            ◔ Complexity Analysis
+                          </span>
+                          <div style={{ display: "flex", gap: "0.4rem" }}>
+                            <span
+                              style={{
+                                fontSize: "0.72rem",
+                                fontWeight: 700,
+                                padding: "2px 9px",
+                                borderRadius: "999px",
+                                backgroundColor: "rgba(245, 158, 11, 0.16)",
+                                color: "var(--accent-amber)",
+                                fontFamily: "monospace",
+                              }}
+                            >
+                              Time: {complexityAnalysis.timeComplexity}
+                            </span>
+                            <span
+                              style={{
+                                fontSize: "0.72rem",
+                                fontWeight: 700,
+                                padding: "2px 9px",
+                                borderRadius: "999px",
+                                backgroundColor: "var(--bg-surface-elevated)",
+                                border: "1px solid var(--border-subtle)",
+                                color: "var(--text-primary)",
+                                fontFamily: "monospace",
+                              }}
+                            >
+                              Space: {complexityAnalysis.spaceComplexity}
+                            </span>
+                          </div>
+                        </div>
+                        <p style={{ margin: 0, fontSize: "0.79rem", lineHeight: 1.55, color: "var(--text-secondary)" }}>
+                          {complexityAnalysis.explanation}
+                        </p>
+                        {complexityAnalysis.betterApproach && (
+                          <div
+                            style={{
+                              padding: "0.6rem 0.75rem",
+                              borderRadius: "7px",
+                              backgroundColor: "var(--bg-surface)",
+                              border: "1px solid var(--border-subtle)",
+                            }}
+                          >
+                            <div style={{ fontSize: "0.72rem", fontWeight: 700, color: "var(--accent-emerald)", marginBottom: "2px" }}>
+                              Optimal Approach: {complexityAnalysis.betterApproach.title} ({complexityAnalysis.betterApproach.timeComplexity} time, {complexityAnalysis.betterApproach.spaceComplexity} space)
+                            </div>
+                            <div style={{ fontSize: "0.76rem", color: "var(--text-secondary)", lineHeight: 1.5 }}>
+                              {complexityAnalysis.betterApproach.hint}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {outputStderr && consoleMode === "idle" && (
+                      <div style={{ color: "var(--accent-rose)", fontSize: "0.78rem", fontFamily: "monospace" }}>
+                        {outputStderr}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
