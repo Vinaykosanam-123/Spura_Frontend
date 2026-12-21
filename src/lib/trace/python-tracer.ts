@@ -8,7 +8,7 @@
  * TreeNode, ...) can be drawn with arrows like Python Tutor.
  */
 export const PYTHON_TRACER = String.raw`
-import sys, io, json, types, builtins, traceback, collections
+import sys, io, json, types, builtins, traceback, collections, typing
 
 _EL_MAX_STEPS = 1500
 _EL_MAX_ITEMS = 64
@@ -35,8 +35,36 @@ def _el_run(code, stdin_text, trace):
             raise EOFError("EOF when reading a line")
         return line.rstrip("\n")
 
-    user_globals = {"__name__": "__main__", "__builtins__": builtins, "input": _input}
-    hidden = {"input"}
+    user_globals = {
+        "__name__": "__main__",
+        "__builtins__": builtins,
+        "input": _input,
+        "List": typing.List,
+        "Dict": typing.Dict,
+        "Set": typing.Set,
+        "Tuple": typing.Tuple,
+        "Optional": typing.Optional,
+        "Any": typing.Any,
+        "Union": typing.Union,
+        "Deque": typing.Deque,
+        "Iterable": typing.Iterable,
+        "Sequence": typing.Sequence,
+        "Callable": typing.Callable,
+    }
+    hidden = {
+        "input",
+        "List",
+        "Dict",
+        "Set",
+        "Tuple",
+        "Optional",
+        "Any",
+        "Union",
+        "Deque",
+        "Iterable",
+        "Sequence",
+        "Callable",
+    }
     driver_line = None
     for _idx, _raw in enumerate(code.splitlines(), 1):
         if _raw.lstrip().startswith("# --- Input Driver"):

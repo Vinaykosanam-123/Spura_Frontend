@@ -477,6 +477,7 @@ export function buildRecursionTree(steps: TraceStep[], currentStepIdx: number): 
     while (stack.length < frameDepth) {
       const targetFrame = step.stack[stack.length];
       const argsStr = targetFrame.vars
+        .filter(([k]) => k !== "self")
         .map(([k, v]) => `${k}=${v.t === "p" ? v.r : "#" + v.id}`)
         .join(", ");
       const newNode: RecursionTreeNode = {
