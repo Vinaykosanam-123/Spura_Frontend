@@ -52,17 +52,19 @@ export default function RefundPolicyPage() {
 
         <div className="space-y-2">
           <h2 className="text-base font-semibold text-stone-900 dark:text-stone-100">
-            3. Refund Processing &amp; Direct UPI / Bank Settlement Timeline
+            3. Refund Processing &amp; Razorpay Original-Source Settlement Timeline
           </h2>
           <p>
-            Approved refunds are initiated within <strong>48 hours</strong> of review directly to your original
-            <strong> UPI ID or Bank Account (IMPS / NEFT)</strong>. Depending on your issuing bank, funds
-            typically reflect in your account within <strong>2–5 business days</strong>.
+            Approved refunds are initiated within <strong>48 hours</strong> of review via the
+            <strong> Razorpay Payment Gateway</strong> directly back to your original payment instrument
+            (UPI, Debit/Credit Card, or NetBanking). Depending on your issuing bank, funds typically reflect
+            in your account within <strong>5–7 business days</strong>.
           </p>
           <p>
-            <strong>Unverified or Duplicate UTR Protection:</strong> If a transfer cannot be matched to an active
-            seat or you accidentally transfer twice, SPURA refunds <strong>100% of the duplicate or unverified amount</strong>{' '}
-            once confirmed against our Canara Bank statement.
+            <strong>Duplicate Charge Protection:</strong> Every Razorpay order is cryptographically locked to
+            either <strong>₹2,399</strong> (Full Cohort) or <strong>₹750</strong> (Monthly Plan). In the rare
+            event of a duplicate charge, SPURA refunds <strong>100% of the duplicate payment</strong> automatically
+            to the source account.
           </p>
         </div>
 

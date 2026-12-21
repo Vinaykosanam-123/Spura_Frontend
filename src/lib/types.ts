@@ -348,7 +348,7 @@ export interface PaymentOrder {
   reportedAmountMinor?: number | null;
   currency: string;
   state: 'pending' | 'submitted' | 'paid' | 'failed' | 'expired' | 'refunded' | string;
-  paymentMethod?: 'upi' | 'qr' | 'bank_transfer' | string | null;
+  paymentMethod?: 'razorpay' | 'upi' | 'qr' | 'bank_transfer' | string | null;
   utrNumber?: string | null;
   payerName?: string | null;
   proofUrl?: string | null;
@@ -363,7 +363,7 @@ export interface PaymentOrder {
 }
 
 export interface CheckoutSession {
-  provider: 'manual' | 'sandbox' | string;
+  provider: 'razorpay' | 'manual' | 'sandbox' | string;
   orderId?: string;
   providerOrderId: string;
   keyId?: string | null;
@@ -374,7 +374,19 @@ export interface CheckoutSession {
   customerName?: string;
   customerPhone?: string | null;
   description?: string;
+  merchantName?: string;
+  paymentHandleUrl?: string;
+  allowedAmountsMinor?: number[];
   manualPayment?: ManualCheckoutDetails;
+}
+
+export interface RazorpayGatewayInfo {
+  configured: boolean;
+  keyId: string | null;
+  webhookSecretConfigured?: boolean;
+  merchantName: string;
+  paymentHandleUrl: string;
+  allowedAmountsMinor: number[];
 }
 
 export interface Invoice {

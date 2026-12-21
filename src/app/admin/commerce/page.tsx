@@ -4,12 +4,13 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import type {
   Invoice,
-  ManualPaymentConfig,
   NotificationItem,
   PaymentOrder,
+  RazorpayGatewayInfo,
   Refund,
 } from '@/lib/types';
 import { formatDateTime, formatPrice } from '@/lib/format';
+import { RAZORPAY_GATEWAY_LINK } from '@/lib/razorpay';
 import Guard from '@/components/Guard';
 import { AdminForm, Field, apiErr, inputCls } from '@/components/AdminForm';
 
@@ -40,38 +41,18 @@ export default function AdminCommercePage() {
     'UTR number not found in bank statement — please verify your 12-digit UTR and resubmit.',
   );
 
-  // Payment settings form
-  const [upiId, setUpiId] = useState('');
-  const [upiPayeeName, setUpiPayeeName] = useState('');
-  const [upiQrImageUrl, setUpiQrImageUrl] = useState('');
-  const [bankAccountName, setBankAccountName] = useState('');
-  const [bankAccountNumber, setBankAccountNumber] = useState('');
-  const [bankIfsc, setBankIfsc] = useState('');
-  const [bankName, setBankName] = useState('');
-  const [paymentInstructions, setPaymentInstructions] = useState('');
-  const [settingsBusy, setSettingsBusy] = useState(false);
-  const [settingsOk, setSettingsOk] = useState('');
-  const [settingsErr, setSettingsErr] = useState('');
+  // Active gateway info from backend
+  const [activeProvider, setActiveProvider] = useState<string>('razorpay');
+  const [razorpayInfo, setRazorpayInfo] = useState<RazorpayGatewayInfo | null>(null);
 
   // Refund form
   const [orderId, setOrderId] = useState('');
-  const [reason, setReason] = useState('Manual UPI / bank transfer refund');
+  const [reason, setReason] = useState('Razorpay gateway refund');
   const [amountMinor, setAmountMinor] = useState('');
   const [revokeEnrollment, setRevokeEnrollment] = useState('true');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
-
-  const applySettingsState = (cfg: ManualPaymentConfig) => {
-    setUpiId(cfg.upiId ?? '');
-    setUpiPayeeName(cfg.upiPayeeName ?? '');
-    setUpiQrImageUrl(cfg.upiQrImageUrl ?? '');
-    setBankAccountName(cfg.bankAccountName ?? '');
-    setBankAccountNumber(cfg.bankAccountNumber ?? '');
-    setBankIfsc(cfg.bankIfsc ?? '');
-    setBankName(cfg.bankName ?? '');
-    setPaymentInstructions(cfg.paymentInstructions ?? '');
-  };
 
   const queryCommerceApis = useCallback(
     () =>
@@ -110,7 +91,10 @@ export default function AdminCommercePage() {
       if (invRes.status === 'fulfilled') setInvoices(invRes.value.invoices ?? []);
       if (refRes.status === 'fulfilled') setRefunds(refRes.value.refunds ?? []);
       if (notifRes.status === 'fulfilled') setNotifications(notifRes.value.notifications ?? []);
-      if (setRes.status === 'fulfilled') applySettingsState(setRes.value.settings.effective);
+      if (setRes.status === 'fulfilled') {
+        if (setRes.value.provider) setActiveProvider(setRes.value.provider);
+        if (setRes.value.razorpay) setRazorpayInfo(setRes.value.razorpay);
+      }
     },
     [],
   );
@@ -212,31 +196,6 @@ export default function AdminCommercePage() {
     }
   };
 
-  const savePaymentSettings = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSettingsErr('');
-    setSettingsOk('');
-    setSettingsBusy(true);
-    try {
-      const { settings } = await api.updateAdminPaymentSettings({
-        upiId: upiId.trim() || null,
-        upiPayeeName: upiPayeeName.trim() || null,
-        upiQrImageUrl: upiQrImageUrl.trim() || null,
-        bankAccountName: bankAccountName.trim() || null,
-        bankAccountNumber: bankAccountNumber.trim() || null,
-        bankIfsc: bankIfsc.trim() || null,
-        bankName: bankName.trim() || null,
-        paymentInstructions: paymentInstructions.trim() || null,
-      });
-      applySettingsState(settings.effective);
-      setSettingsOk('QR, UPI ID & Bank settings saved!');
-    } catch (err: unknown) {
-      setSettingsErr(apiErr(err));
-    } finally {
-      setSettingsBusy(false);
-    }
-  };
-
   const initiateRefund = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
@@ -283,10 +242,10 @@ export default function AdminCommercePage() {
             ← Admin Console
           </Link>
           <h1 className="mt-2 text-3xl font-bold text-stone-900 dark:text-stone-100">
-            UTR Verification, QR/Bank Settings &amp; Commerce
+            Razorpay Gateway, Orders &amp; Commerce
           </h1>
           <p className="mt-1 text-sm text-stone-500 dark:text-stone-400">
-            Verify student 12-digit UTR submissions to activate enrollments, manage your QR/UPI/Canara Bank details, and track invoices.
+            Track price-locked Razorpay orders (₹2,399 Full Cohort &amp; ₹750 Monthly Plan), automatic enrollments, tax invoices, and refunds.
           </p>
         </div>
 
@@ -538,92 +497,81 @@ export default function AdminCommercePage() {
           )}
         </section>
 
-        {/* 2. QR / UPI ID / Bank Account Settings & Refunds */}
+        {/* 2. Razorpay Gateway Status & Refunds */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <AdminForm
-            title="QR Code, UPI ID & Bank Account Settings"
-            error={settingsErr}
-            ok={settingsOk}
-            busy={settingsBusy}
-            submitLabel="Save payment details"
-            onSubmit={savePaymentSettings}
-          >
-            <Field label="UPI ID" htmlFor="set-upi">
-              <input
-                id="set-upi"
-                value={upiId}
-                onChange={(e) => setUpiId(e.target.value)}
-                className={inputCls}
-                placeholder="7075978078-2@ybl"
-              />
-            </Field>
-            <Field label="UPI Payee / Account Holder Name" htmlFor="set-payee">
-              <input
-                id="set-payee"
-                value={upiPayeeName}
-                onChange={(e) => setUpiPayeeName(e.target.value)}
-                className={inputCls}
-                placeholder="KOSANAM VINAY"
-              />
-            </Field>
-            <Field label="QR Code Image URL (or /api/v1/payments/qr-image)" htmlFor="set-qr">
-              <input
-                id="set-qr"
-                value={upiQrImageUrl}
-                onChange={(e) => setUpiQrImageUrl(e.target.value)}
-                className={inputCls}
-                placeholder="/api/v1/payments/qr-image"
-              />
-            </Field>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="Bank Name" htmlFor="set-bank">
-                <input
-                  id="set-bank"
-                  value={bankName}
-                  onChange={(e) => setBankName(e.target.value)}
-                  className={inputCls}
-                  placeholder="Canara Bank"
-                />
-              </Field>
-              <Field label="Account Holder Name" htmlFor="set-holder">
-                <input
-                  id="set-holder"
-                  value={bankAccountName}
-                  onChange={(e) => setBankAccountName(e.target.value)}
-                  className={inputCls}
-                  placeholder="KOSANAM VINAY"
-                />
-              </Field>
+          <section className="card-calm rounded-2xl p-6 space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-lg font-semibold text-stone-900 dark:text-stone-100">
+                Razorpay Payment Gateway
+              </h2>
+              <span
+                className={`text-xs font-semibold uppercase px-2.5 py-1 rounded-full ${
+                  razorpayInfo?.configured
+                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                }`}
+              >
+                {razorpayInfo?.configured ? 'API Keys Active ✓' : 'Add API Keys in .env'}
+              </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field label="Account Number" htmlFor="set-acct">
-                <input
-                  id="set-acct"
-                  value={bankAccountNumber}
-                  onChange={(e) => setBankAccountNumber(e.target.value)}
-                  className={inputCls}
-                  placeholder="110320021555"
-                />
-              </Field>
-              <Field label="IFSC Code" htmlFor="set-ifsc">
-                <input
-                  id="set-ifsc"
-                  value={bankIfsc}
-                  onChange={(e) => setBankIfsc(e.target.value)}
-                  className={inputCls}
-                  placeholder="CNRB0008481"
-                />
-              </Field>
+
+            <div className="space-y-2.5 text-sm text-stone-700 dark:text-stone-300">
+              <div className="flex justify-between gap-3 py-1.5 border-b border-stone-100 dark:border-white/10">
+                <span className="text-stone-500">Active Provider</span>
+                <span className="font-mono font-semibold uppercase">{activeProvider}</span>
+              </div>
+              <div className="flex justify-between gap-3 py-1.5 border-b border-stone-100 dark:border-white/10">
+                <span className="text-stone-500">Merchant Name</span>
+                <span className="font-semibold">
+                  {razorpayInfo?.merchantName ?? 'KOSANAM VINAY'}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3 py-1.5 border-b border-stone-100 dark:border-white/10">
+                <span className="text-stone-500">Gateway Handle</span>
+                <a
+                  href={razorpayInfo?.paymentHandleUrl ?? RAZORPAY_GATEWAY_LINK}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono text-xs text-amber-600 dark:text-amber-400 underline"
+                >
+                  {razorpayInfo?.paymentHandleUrl ?? RAZORPAY_GATEWAY_LINK}
+                </a>
+              </div>
+              <div className="flex justify-between gap-3 py-1.5 border-b border-stone-100 dark:border-white/10">
+                <span className="text-stone-500">Razorpay Key ID</span>
+                <span className="font-mono text-xs">
+                  {razorpayInfo?.keyId ?? 'Not set (set RAZORPAY_KEY_ID)'}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3 py-1.5 border-b border-stone-100 dark:border-white/10">
+                <span className="text-stone-500">Webhook Secret</span>
+                <span className="font-mono text-xs">
+                  {razorpayInfo?.webhookSecretConfigured
+                    ? 'Configured ✓'
+                    : 'Optional (set PAYMENT_WEBHOOK_SECRET)'}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3 py-1.5">
+                <span className="text-stone-500">Allowed Plan Options</span>
+                <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                  ₹2,399 &amp; ₹750 only
+                </span>
+              </div>
             </div>
-            <Field label="Checkout Instructions" htmlFor="set-instr">
-              <input
-                id="set-instr"
-                value={paymentInstructions}
-                onChange={(e) => setPaymentInstructions(e.target.value)}
-                className={inputCls}
-              />
-            </Field>
-          </AdminForm>
+
+            {!razorpayInfo?.configured && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-stone-800 dark:text-stone-200 space-y-1">
+                <p className="font-semibold text-amber-700 dark:text-amber-300">
+                  Environment Setup Required
+                </p>
+                <p>
+                  Set <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> (from
+                  Razorpay Dashboard → Account &amp; Settings → API Keys) in your backend
+                  environment to enable live price-locked ₹2,399 and ₹750 checkouts.
+                </p>
+              </div>
+            )}
+          </section>
 
           <AdminForm
             title="Record Manual Refund"

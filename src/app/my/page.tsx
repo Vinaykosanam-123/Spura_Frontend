@@ -208,21 +208,21 @@ export default async function Dashboard() {
               className="card-calm rounded-2xl p-6 sm:p-8 border-l-4 border-l-amber-500"
             >
               <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-amber-700 dark:text-amber-400">
-                {unpaidOrder.state === 'failed' ? 'Action needed · resubmit UTR' : 'One step left'}
+                {unpaidOrder.state === 'failed' ? 'Payment unsuccessful · retry anytime' : 'One step left'}
               </p>
               <h2 className="mt-2 text-[22px] font-semibold tracking-tight text-stone-900 dark:text-stone-50">
                 Complete your Batch 2.0 enrollment
               </h2>
               <p className="mt-2 text-[15px] text-stone-600 dark:text-stone-400">
                 Order {unpaidOrder.providerOrderId} · {formatPrice(unpaidOrder.amountMinor, unpaidOrder.currency)}.
-                {unpaidOrder.state === 'failed' && unpaidOrder.reviewNote ? ` Reason: ${unpaidOrder.reviewNote}.` : ''}{' '}
-                Scan the price-locked QR, then submit your UTR to lock your seat.
+                {unpaidOrder.state === 'failed' && unpaidOrder.reviewNote ? ` Note: ${unpaidOrder.reviewNote}.` : ''}{' '}
+                Pay securely via Razorpay (₹2,399 Full Cohort or ₹750 Monthly) for instant classroom activation.
               </p>
               <Link
-                href={`/my/orders?manualOrder=${encodeURIComponent(unpaidOrder.id)}`}
+                href={`/my/orders?checkoutOrder=${encodeURIComponent(unpaidOrder.id)}`}
                 className="mt-5 inline-flex h-11 items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-6 text-sm font-semibold text-stone-950 transition-colors"
               >
-                Resume QR / UPI checkout →
+                Pay with Razorpay →
               </Link>
             </section>
           ) : (

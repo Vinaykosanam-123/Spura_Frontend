@@ -1,12 +1,19 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, type ApiError } from '@/lib/api';
 import type { Batch, Enrollment, PaymentOrder, PricingPlan } from '@/lib/types';
 import { batchEnd, batchStart, batchTitle } from '@/lib/types';
 import { formatDate, formatPrice } from '@/lib/format';
+import {
+  RAZORPAY_GATEWAY_LINK,
+  filterAllowedPricingPlans,
+  isAllowedPlanAmountMinor,
+  loadRazorpayCheckoutScript,
+  openRazorpayModal,
+} from '@/lib/razorpay';
 
 export default function BatchTable({
   batches,
@@ -16,27 +23,91 @@ export default function BatchTable({
   pricingPlans?: PricingPlan[];
 }) {
   const router = useRouter();
-  const activePlans = pricingPlans
-    .filter((p) => p.active)
-    .sort((a, b) => b.amountMinor - a.amountMinor);
-  const [selectedPlanId, setSelectedPlanId] = useState<string>(
-    activePlans[0]?.id ?? '',
-  );
-  const selectedPlan = activePlans.find((p) => p.id === selectedPlanId) ?? activePlans[0] ?? null;
+  const activePlans = filterAllowedPricingPlans(pricingPlans);
+  const [selectedPlanId, setSelectedPlanId] = useState<string>(activePlans[0]?.id ?? '');
+  const selectedPlan =
+    activePlans.find((p) => p.id === selectedPlanId) ?? activePlans[0] ?? null;
+
   const [busyBatchId, setBusyBatchId] = useState<string | null>(null);
+  const [verifyingPayment, setVerifyingPayment] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
   const [createdOrderId, setCreatedOrderId] = useState<string | null>(null);
   const [enrolledBatchIds, setEnrolledBatchIds] = useState<Record<string, string>>({});
   const [ordersByBatchId, setOrdersByBatchId] = useState<Record<string, PaymentOrder>>({});
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
+
   const autoEnrollHandled = useRef(false);
   const batchesRef = useRef(batches);
-  const plansRef = useRef(pricingPlans);
+  const plansRef = useRef(activePlans);
+
   useEffect(() => {
     batchesRef.current = batches;
-    plansRef.current = pricingPlans;
-  }, [batches, pricingPlans]);
+    plansRef.current = activePlans;
+  }, [batches, activePlans]);
+
+  // Preload Razorpay Checkout script in the background for instant modal opening
+  useEffect(() => {
+    void loadRazorpayCheckoutScript();
+  }, []);
+
+  const launchGatewayForOrder = useCallback(
+    async (order: PaymentOrder) => {
+      const session = await api.checkoutOrder(order.id);
+      if (session.provider === 'sandbox') {
+        router.push(`/my/orders?sandboxOrder=${encodeURIComponent(order.id)}`);
+        return;
+      }
+
+      if (session.provider !== 'razorpay' || !session.keyId) {
+        router.push(`/my/orders?checkoutOrder=${encodeURIComponent(order.id)}`);
+        return;
+      }
+
+      await openRazorpayModal(session, {
+        onSuccess: async (rzpRes) => {
+          setVerifyingPayment(true);
+          setErrorMsg('');
+          setStatusMsg('Verifying your Razorpay payment and unlocking your classroom…');
+          try {
+            const verified = await api.verifyRazorpayOrder(order.id, {
+              razorpayOrderId: rzpRes.razorpay_order_id,
+              razorpayPaymentId: rzpRes.razorpay_payment_id,
+              razorpaySignature: rzpRes.razorpay_signature,
+            });
+            if (order.batchId && verified.enrollment?.id) {
+              setEnrolledBatchIds((prev) => ({
+                ...prev,
+                [order.batchId!]: verified.enrollment!.id,
+              }));
+            }
+            setStatusMsg(
+              `Payment verified! Your Batch 2.0 classroom & tax invoice${verified.invoice?.invoiceNumber ? ` (${verified.invoice.invoiceNumber})` : ''} are now active.`,
+            );
+            router.push('/my/curriculum');
+          } catch (verifyErr: unknown) {
+            setErrorMsg(
+              verifyErr instanceof Error
+                ? verifyErr.message
+                : 'Payment succeeded on Razorpay, finalizing activation on your billing page…',
+            );
+            router.push(`/my/orders?checkoutOrder=${encodeURIComponent(order.id)}`);
+          } finally {
+            setVerifyingPayment(false);
+          }
+        },
+        onFailure: (msg) => {
+          setErrorMsg(msg);
+        },
+        onDismiss: () => {
+          setStatusMsg(
+            'Checkout window closed. Click Pay with Razorpay below anytime to complete enrollment.',
+          );
+        },
+      });
+    },
+    [router],
+  );
 
   useEffect(() => {
     let active = true;
@@ -101,40 +172,37 @@ export default function BatchTable({
                   .filter((p) => p.active && (p.batchId === null || p.batchId === targetBatch.id))
                   .sort((a, b) => b.amountMinor - a.amountMinor)[0];
               const desiredAmount = chosenPlan?.amountMinor ?? targetBatch.tuitionAmountMinor;
-              if (
-                existingOrder &&
-                (existingOrder.state === 'submitted' ||
-                  ((existingOrder.state === 'pending' || existingOrder.state === 'failed') &&
-                    existingOrder.amountMinor === desiredAmount))
-              ) {
-                router.push(
-                  existingOrder.state === 'submitted'
-                    ? '/my/orders'
-                    : `/my/orders?manualOrder=${encodeURIComponent(existingOrder.id)}`,
-                );
-                return;
-              }
+
+              params.delete('autoEnroll');
+              params.delete('planId');
+              const q = params.toString();
+              window.history.replaceState({}, '', `${window.location.pathname}${q ? `?${q}` : ''}`);
+
               setBusyBatchId(targetBatch.id);
               try {
-                const { order } = await api.createOrder({
-                  batchId: targetBatch.id,
-                  ...(chosenPlan ? { planId: chosenPlan.id } : {}),
-                });
-                params.delete('autoEnroll');
-                params.delete('planId');
-                const q = params.toString();
-                window.history.replaceState({}, '', `${window.location.pathname}${q ? `?${q}` : ''}`);
-                if (active) {
-                  setCreatedOrderId(order.id);
-                  setStatusMsg(
-                    `Order ${order.providerOrderId} created (${formatPrice(order.amountMinor, order.currency)}). Opening QR / UPI / Bank payment screen…`,
-                  );
+                let orderToPay: PaymentOrder;
+                if (
+                  existingOrder &&
+                  (existingOrder.state === 'pending' || existingOrder.state === 'failed') &&
+                  existingOrder.amountMinor === desiredAmount
+                ) {
+                  orderToPay = existingOrder;
+                } else {
+                  const created = await api.createOrder({
+                    batchId: targetBatch.id,
+                    ...(chosenPlan ? { planId: chosenPlan.id } : {}),
+                  });
+                  orderToPay = created.order;
                 }
-                router.push(`/my/orders?manualOrder=${encodeURIComponent(order.id)}`);
+                if (active) {
+                  setCreatedOrderId(orderToPay.id);
+                  setOrdersByBatchId((prev) => ({ ...prev, [targetBatch.id]: orderToPay }));
+                }
+                await launchGatewayForOrder(orderToPay);
               } catch (e: unknown) {
                 if (!active) return;
                 const err = e as ApiError;
-                setErrorMsg(err?.message ?? 'Could not initiate enrollment order.');
+                setErrorMsg(err?.message ?? 'Could not open Razorpay checkout.');
               } finally {
                 if (active) setBusyBatchId(null);
               }
@@ -148,7 +216,7 @@ export default function BatchTable({
     return () => {
       active = false;
     };
-  }, [router]);
+  }, [router, launchGatewayForOrder]);
 
   if (!batches || batches.length === 0) {
     return (
@@ -163,7 +231,7 @@ export default function BatchTable({
     setStatusMsg('');
 
     if (signedIn === false) {
-      const planSuffix = selectedPlanId ? `&planId=${encodeURIComponent(selectedPlanId)}` : '';
+      const planSuffix = selectedPlan?.id ? `&planId=${encodeURIComponent(selectedPlan.id)}` : '';
       const back =
         typeof window !== 'undefined'
           ? `${window.location.pathname}?autoEnroll=${encodeURIComponent(b.id)}${planSuffix}`
@@ -177,40 +245,40 @@ export default function BatchTable({
       return;
     }
 
-    const applicablePlan = pricingPlans.find(
+    const applicablePlan = activePlans.find(
       (p) =>
-        p.id === selectedPlanId &&
+        p.id === (selectedPlan?.id ?? '') &&
         p.active &&
         (p.batchId === null || p.batchId === b.id),
     );
     const desiredAmount = applicablePlan?.amountMinor ?? b.tuitionAmountMinor;
-
-    const existingOrder = ordersByBatchId[b.id];
-    if (
-      existingOrder &&
-      (existingOrder.state === 'submitted' ||
-        ((existingOrder.state === 'pending' || existingOrder.state === 'failed') &&
-          existingOrder.amountMinor === desiredAmount))
-    ) {
-      router.push(
-        existingOrder.state === 'submitted'
-          ? '/my/orders'
-          : `/my/orders?manualOrder=${encodeURIComponent(existingOrder.id)}`,
-      );
+    if (!isAllowedPlanAmountMinor(desiredAmount)) {
+      setErrorMsg('Please select either ₹2,399 (Full Cohort) or ₹750 (Monthly Plan).');
       return;
     }
 
+    const existingOrder = ordersByBatchId[b.id];
+
     setBusyBatchId(b.id);
     try {
-      const { order } = await api.createOrder({
-        batchId: b.id,
-        ...(applicablePlan ? { planId: applicablePlan.id } : {}),
-      });
-      setCreatedOrderId(order.id);
-      setStatusMsg(
-        `Order ${order.providerOrderId} created (${formatPrice(order.amountMinor, order.currency)}). Opening QR / UPI / Bank payment screen…`,
-      );
-      router.push(`/my/orders?manualOrder=${encodeURIComponent(order.id)}`);
+      let orderToPay: PaymentOrder;
+      if (
+        existingOrder &&
+        (existingOrder.state === 'pending' || existingOrder.state === 'failed') &&
+        existingOrder.amountMinor === desiredAmount
+      ) {
+        orderToPay = existingOrder;
+      } else {
+        const { order } = await api.createOrder({
+          batchId: b.id,
+          ...(applicablePlan ? { planId: applicablePlan.id } : {}),
+        });
+        orderToPay = order;
+        setOrdersByBatchId((prev) => ({ ...prev, [b.id]: order }));
+      }
+
+      setCreatedOrderId(orderToPay.id);
+      await launchGatewayForOrder(orderToPay);
     } catch (e: unknown) {
       const err = e as ApiError;
       if (err?.status === 401) {
@@ -227,7 +295,7 @@ export default function BatchTable({
         );
         return;
       }
-      setErrorMsg(err?.message ?? 'Could not initiate enrollment order.');
+      setErrorMsg(err?.message ?? 'Could not initiate Razorpay checkout.');
     } finally {
       setBusyBatchId(null);
     }
@@ -237,13 +305,18 @@ export default function BatchTable({
     <div className="space-y-4">
       {activePlans.length > 0 && (
         <div className="space-y-2.5" role="radiogroup" aria-label="Choose payment option">
-          <p className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-            Choose your payment option
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
+              Choose 1 of 2 Price-Locked Options
+            </p>
+            <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+              🔒 Secured by Razorpay ({RAZORPAY_GATEWAY_LINK.replace('https://', '')})
+            </span>
+          </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             {activePlans.map((p) => {
               const isSelected = (selectedPlan?.id ?? '') === p.id;
-              const isMonthly = p.accessMonthsDefault <= 1;
+              const isMonthly = p.amountMinor === 75000 || p.accessMonthsDefault <= 1;
               return (
                 <button
                   key={p.id}
@@ -259,7 +332,7 @@ export default function BatchTable({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-sm font-bold text-stone-900 dark:text-stone-100">
-                      {isMonthly ? 'Monthly Plan' : 'Full Cohort Plan'}
+                      {isMonthly ? 'Monthly Plan (₹750)' : 'Full Cohort Plan (₹2,399)'}
                     </span>
                     <span
                       className={`text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${
@@ -274,14 +347,20 @@ export default function BatchTable({
                   <p className="mt-1.5 text-xl font-extrabold text-amber-600 dark:text-amber-400">
                     {formatPrice(p.amountMinor, p.currency)}
                     {isMonthly ? (
-                      <span className="text-xs font-medium text-stone-500 dark:text-stone-400"> / month</span>
+                      <span className="text-xs font-medium text-stone-500 dark:text-stone-400">
+                        {' '}
+                        / month
+                      </span>
                     ) : (
-                      <span className="text-xs font-medium text-stone-500 dark:text-stone-400"> one-time</span>
+                      <span className="text-xs font-medium text-stone-500 dark:text-stone-400">
+                        {' '}
+                        one-time
+                      </span>
                     )}
                   </p>
                   <p className="mt-1 text-xs text-stone-600 dark:text-stone-400">
                     {isMonthly
-                      ? '1-month full access · pay monthly as you go'
+                      ? '1-month full access · instant Razorpay activation'
                       : `${p.accessMonthsDefault} months full access · all live classes, replays & 450+ OA bank`}
                   </p>
                 </button>
@@ -314,12 +393,12 @@ export default function BatchTable({
           role="status"
         >
           <span>{statusMsg}</span>
-          {createdOrderId && (
+          {createdOrderId && !verifyingPayment && (
             <Link
-              href={`/my/orders?manualOrder=${encodeURIComponent(createdOrderId)}`}
+              href={`/my/orders?checkoutOrder=${encodeURIComponent(createdOrderId)}`}
               className="shrink-0 px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-semibold"
             >
-              Open payment details →
+              View on Orders &amp; Billing →
             </Link>
           )}
         </div>
@@ -331,7 +410,7 @@ export default function BatchTable({
             <tr>
               <th className="px-4 py-3 font-medium">Batch</th>
               <th className="px-4 py-3 font-medium">Dates</th>
-              <th className="px-4 py-3 font-medium">Price</th>
+              <th className="px-4 py-3 font-medium">Selected Option</th>
               <th className="px-4 py-3 font-medium">Seats</th>
               <th className="px-4 py-3 font-medium text-right">Action</th>
             </tr>
@@ -339,14 +418,12 @@ export default function BatchTable({
           <tbody className="divide-y divide-stone-200 dark:divide-white/10 bg-white dark:bg-[#0F1319]">
             {batches.map((b) => {
               const enrolledId = enrolledBatchIds[b.id];
-              const existingOrder = ordersByBatchId[b.id];
               const displayAmount =
                 selectedPlan && (selectedPlan.batchId === null || selectedPlan.batchId === b.id)
                   ? selectedPlan.amountMinor
                   : b.tuitionAmountMinor;
               const displayCurrency = selectedPlan?.currency ?? b.currency;
-              const samePlanOrder =
-                existingOrder && existingOrder.amountMinor === displayAmount ? existingOrder : null;
+              const isBusy = busyBatchId === b.id || verifyingPayment;
               return (
                 <tr key={b.id}>
                   <td className="px-4 py-3">
@@ -358,7 +435,7 @@ export default function BatchTable({
                   <td className="px-4 py-3 text-stone-600 dark:text-stone-400 whitespace-nowrap">
                     {formatDate(batchStart(b))} → {formatDate(batchEnd(b))}
                   </td>
-                  <td className="px-4 py-3 whitespace-nowrap font-medium text-amber-600 dark:text-amber-400">
+                  <td className="px-4 py-3 whitespace-nowrap font-semibold text-amber-600 dark:text-amber-400">
                     {formatPrice(displayAmount, displayCurrency)}
                   </td>
                   <td className="px-4 py-3">
@@ -385,29 +462,20 @@ export default function BatchTable({
                       >
                         ✓ Go to Classroom →
                       </Link>
-                    ) : existingOrder?.state === 'submitted' ? (
-                      <Link
-                        href="/my/orders"
-                        className="inline-flex h-8 items-center rounded-lg bg-amber-500/15 border border-amber-500/35 px-3.5 text-xs font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/25 transition-colors"
-                      >
-                        ⏳ UTR Pending Review →
-                      </Link>
                     ) : (
                       <button
                         type="button"
-                        disabled={b.availableSeats <= 0 || busyBatchId === b.id}
+                        disabled={b.availableSeats <= 0 || isBusy}
                         onClick={() => handleEnroll(b)}
                         className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-semibold text-xs disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                       >
-                        {busyBatchId === b.id
-                          ? 'Creating order…'
-                          : samePlanOrder?.state === 'pending'
-                            ? `Pay ${formatPrice(displayAmount, displayCurrency)} (QR / UPI) →`
-                            : samePlanOrder?.state === 'failed'
-                              ? 'Resubmit UTR →'
-                              : b.availableSeats > 0
-                                ? `Enroll via UPI / Bank (${formatPrice(displayAmount, displayCurrency)}) →`
-                                : 'Full'}
+                        {verifyingPayment
+                          ? 'Verifying payment…'
+                          : busyBatchId === b.id
+                            ? 'Opening Razorpay…'
+                            : b.availableSeats > 0
+                              ? `Pay ${formatPrice(displayAmount, displayCurrency)} with Razorpay →`
+                              : 'Full'}
                       </button>
                     )}
                   </td>

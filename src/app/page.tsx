@@ -1561,7 +1561,7 @@ export default function Home() {
                 </div>
 
                 <div style={{ fontSize: "0.9rem", color: "var(--text-secondary)", marginBottom: "1.25rem", lineHeight: 1.55, marginTop: "0.75rem" }}>
-                  Choose <strong>Full Cohort ({primaryPriceLabel} one-time · 12-month access)</strong> or <strong>Monthly Plan (₹750/month)</strong> at checkout — zero gateway markups. Your seat is reserved immediately upon UPI QR / Bank UTR submission.
+                  Choose <strong>Full Cohort ({primaryPriceLabel} one-time · 12-month access)</strong> or <strong>Monthly Plan (₹750/month)</strong> at checkout. Your classroom, 450+ OA bank &amp; official invoice unlock <strong>instantly</strong> via Razorpay.
                 </div>
 
                 <div
@@ -1607,9 +1607,9 @@ export default function Home() {
                 </Link>
 
               <div style={{ textAlign: "center", fontSize: "0.75rem", color: "var(--text-muted)", lineHeight: 1.6 }}>
-                🔒 100% Secure Direct Payment • Price-Locked UPI QR • UPI ID • Canara Bank (IMPS/NEFT)
+                🔒 Secured by Razorpay Payment Gateway • UPI (GPay, PhonePe, Paytm) • Cards • NetBanking
                 <br />
-                ✓ Seat locked instantly on UTR submit ·{' '}
+                ⚡ Instant classroom &amp; invoice activation ·{' '}
                 <Link href="/refund-policy" style={{ textDecoration: "underline", color: "var(--accent-amber)" }}>
                   7-Day Refund Policy
                 </Link>

@@ -26,6 +26,7 @@ import type {
   PaymentOrder,
   PricingPlan,
   QuestionDetail,
+  RazorpayGatewayInfo,
   Recording,
   Refund,
   RunJobResponse,
@@ -353,11 +354,30 @@ export const api = {
   paymentDetails: () =>
     req<{
       provider: string;
+      razorpay?: RazorpayGatewayInfo;
       paymentDetails: Omit<ManualCheckoutDetails, 'upiDeepLink' | 'referenceCode'>;
     }>('/api/v1/payments/payment-details'),
   checkoutOrder: (orderId: string) =>
     req<CheckoutSession>(`/api/v1/payments/orders/${encodeURIComponent(orderId)}/checkout`, {
       method: 'POST',
+    }),
+  verifyRazorpayOrder: (
+    orderId: string,
+    data: {
+      razorpayOrderId: string;
+      razorpayPaymentId: string;
+      razorpaySignature: string;
+    },
+  ) =>
+    req<{
+      verified: boolean;
+      alreadyPaid: boolean;
+      order: PaymentOrder;
+      enrollment: Enrollment | null;
+      invoice: Invoice | null;
+    }>(`/api/v1/payments/orders/${encodeURIComponent(orderId)}/verify-razorpay`, {
+      method: 'POST',
+      body: JSON.stringify(data),
     }),
   submitOrderProof: (
     orderId: string,
@@ -895,6 +915,8 @@ export const api = {
   // ── Admin: Commerce (Orders, Invoices & Refunds) ──
   adminPaymentSettings: () =>
     req<{
+      provider?: string;
+      razorpay?: RazorpayGatewayInfo;
       settings: {
         effective: ManualPaymentConfig;
         overrides: ManualPaymentConfig | null;

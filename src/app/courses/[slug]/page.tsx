@@ -149,27 +149,27 @@ export default async function CourseDetailPage({
           Open batches
         </h2>
 
-        {/* 2-Minute Direct UPI / Bank Enrollment Guide */}
+        {/* Instant Razorpay Gateway Enrollment Guide */}
         <ol
           className="mb-5 grid gap-3 sm:grid-cols-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.06] p-4 text-xs"
           aria-label="How enrollment works"
         >
           <li>
-            <p className="font-bold text-emerald-700 dark:text-emerald-300">1. Create Account &amp; Lock Seat</p>
+            <p className="font-bold text-emerald-700 dark:text-emerald-300">1. Choose ₹2,399 or ₹750</p>
             <p className="mt-1 text-stone-600 dark:text-stone-400">
-              Click Enroll below to sign up in 15 seconds and open your price-locked order.
+              Select either the Full Cohort Plan (₹2,399 · 12 months) or the Monthly Plan (₹750 · 1 month) below.
             </p>
           </li>
           <li>
-            <p className="font-bold text-emerald-700 dark:text-emerald-300">2. Scan UPI QR or Bank Transfer</p>
+            <p className="font-bold text-emerald-700 dark:text-emerald-300">2. Pay Securely via Razorpay</p>
             <p className="mt-1 text-stone-600 dark:text-stone-400">
-              Pay the exact fee via PhonePe, GPay, Paytm, or Canara Bank IMPS/NEFT — zero gateway surcharge.
+              Complete payment via UPI (PhonePe, GPay, Paytm), Debit/Credit Card, or NetBanking in Razorpay Checkout.
             </p>
           </li>
           <li>
-            <p className="font-bold text-emerald-700 dark:text-emerald-300">3. Paste 12-Digit UTR</p>
+            <p className="font-bold text-emerald-700 dark:text-emerald-300">3. Instant Classroom Unlock</p>
             <p className="mt-1 text-stone-600 dark:text-stone-400">
-              Your seat locks instantly. Admin verifies within &lt;2 hours (9 AM–11 PM IST) &amp; issues your official invoice.
+              Your Batch 2.0 classroom, 450+ OA judge, HD replays &amp; official tax invoice activate immediately.
             </p>
           </li>
         </ol>

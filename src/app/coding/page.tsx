@@ -6,7 +6,14 @@ import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { CURATED_PROBLEMS, type DiagramType, type Problem } from "@/lib/problems";
 import { executeAndTrace, preloadPythonRuntime } from "@/lib/trace/runner";
-import { buildSmartStarterTemplate } from "@/lib/starter-template";
+import {
+  buildMinimumThreeTestCases,
+  buildSmartStarterTemplate,
+  getLeetCodeParamSpecs,
+  joinParamFieldsToStdin,
+  splitStdinToParamFields,
+  wrapWithLeetCodeDriver,
+} from "@/lib/starter-template";
 import type { TraceResult, TraceStep } from "@/lib/trace/types";
 import { recordActivity } from "@/lib/activity";
 import {
@@ -22,8 +29,27 @@ import { ArrayPointersDiagram } from "@/components/diagrams/ArrayPointersDiagram
 import { BinaryTreeDiagram } from "@/components/diagrams/BinaryTreeDiagram";
 import { StackQueueDiagram } from "@/components/diagrams/StackQueueDiagram";
 
-function buildStarterTemplate(title: string, lang: EditorLanguage, sampleStdin?: string | null): string {
-  return buildSmartStarterTemplate(title, lang, sampleStdin);
+function getSampleExpected(prob: Problem): string | undefined {
+  return prob.dbSamples?.[0]?.expected ?? prob.examples[0]?.output;
+}
+
+function buildStarterTemplate(
+  title: string,
+  lang: EditorLanguage,
+  sampleStdin?: string | null,
+  sampleExpected?: string | null
+): string {
+  return buildSmartStarterTemplate(title, lang, sampleStdin, sampleExpected);
+}
+
+function isUneditedLegacyStarter(saved: string): boolean {
+  return (
+    saved.includes("# --- Input Driver (parses Testcase stdin automatically) ---") &&
+    saved.includes("# Write your logic here\n    pass")
+  ) || (
+    saved.includes("// --- Input Driver (parses Testcase stdin automatically) ---") &&
+    saved.includes("// Write your logic here\n\n")
+  );
 }
 
 function getDraftKey(probId: string, lang: EditorLanguage): string {
@@ -34,19 +60,21 @@ function getSavedDraftOrTemplate(prob: Problem, lang: EditorLanguage): string {
   if (typeof window !== "undefined") {
     try {
       const saved = window.localStorage.getItem(getDraftKey(prob.id, lang));
-      if (saved && saved.trim().length > 0) return saved;
+      if (saved && saved.trim().length > 0 && !isUneditedLegacyStarter(saved)) {
+        return saved;
+      }
     } catch {
       // Ignore storage access errors
     }
   }
-  return buildStarterTemplate(prob.title, lang, prob.defaultStdin);
+  return buildStarterTemplate(prob.title, lang, prob.defaultStdin, getSampleExpected(prob));
 }
 
 function saveCodeDraft(prob: Problem, lang: EditorLanguage, nextCode: string): void {
   if (typeof window === "undefined") return;
   try {
     const key = getDraftKey(prob.id, lang);
-    if (!nextCode || nextCode === buildStarterTemplate(prob.title, lang, prob.defaultStdin)) {
+    if (!nextCode || nextCode === buildStarterTemplate(prob.title, lang, prob.defaultStdin, getSampleExpected(prob))) {
       window.localStorage.removeItem(key);
     } else {
       window.localStorage.setItem(key, nextCode);
@@ -200,24 +228,11 @@ function outputsMatch(actual: string, expected: string): boolean {
 }
 
 function buildDefaultTestCases(prob: Problem): ConsoleTestCase[] {
-  if (prob.dbSamples && prob.dbSamples.length > 0) {
-    return prob.dbSamples.map((s, idx) => ({
-      id: `case-${idx + 1}`,
-      label: `Case ${idx + 1}`,
-      stdin: s.stdin ?? "",
-      expected: s.expected,
-      isCustom: false,
-    }));
-  }
-  return [
-    {
-      id: "case-1",
-      label: "Case 1",
-      stdin: prob.defaultStdin ?? "",
-      expected: prob.examples[0]?.output,
-      isCustom: false,
-    },
-  ];
+  return buildMinimumThreeTestCases({
+    dbSamples: prob.dbSamples,
+    defaultStdin: prob.defaultStdin,
+    examples: prob.examples,
+  });
 }
 
 function inferDiagramType(topic: string): DiagramType {
@@ -239,10 +254,10 @@ function formatTopicLabel(topic: string): string {
 
 function buildDefaultTemplates(title: string): Problem["templates"] {
   return {
-    python: `import sys\n\n# ${title}\ndef solve():\n    lines = [line.strip() for line in sys.stdin.read().splitlines() if line.strip()]\n    if not lines:\n        return\n    # Write your solution below\n    print(lines[0])\n\nif __name__ == "__main__":\n    solve()\n`,
-    javascript: `const fs = require("fs");\n\n// ${title}\nfunction solve() {\n  const lines = fs.readFileSync(0, "utf8").trim().split(/\\r?\\n/).filter(Boolean);\n  if (lines.length === 0) return;\n  // Write your solution below\n  console.log(lines[0]);\n}\n\nsolve();\n`,
-    cpp: `#include <bits/stdc++.h>\nusing namespace std;\n\n// ${title}\nint main() {\n    ios::sync_with_stdio(false);\n    cin.tie(nullptr);\n    string line;\n    if (getline(cin, line)) {\n        cout << line << "\\n";\n    }\n    return 0;\n}\n`,
-    java: `import java.util.*;\n\n// ${title}\npublic class Main {\n    public static void main(String[] args) {\n        Scanner sc = new Scanner(System.in);\n        if (sc.hasNextLine()) {\n            System.out.println(sc.nextLine());\n        }\n        sc.close();\n    }\n}\n`,
+    python: buildSmartStarterTemplate(title, "python"),
+    javascript: buildSmartStarterTemplate(title, "javascript"),
+    cpp: buildSmartStarterTemplate(title, "cpp"),
+    java: buildSmartStarterTemplate(title, "java"),
   };
 }
 
@@ -332,9 +347,15 @@ export function CodingWorkspace({
   const [complexityAnalysis, setComplexityAnalysis] = useState<ComplexityAnalysis | null>(null);
   const [isAnalyzing, setIsAnalyzing] = useState<boolean>(false);
   const [openHints, setOpenHints] = useState<Record<number, boolean>>({});
-  const [leftPanePct, setLeftPanePct] = useState<number>(45);
+  const [openTopicsAccordion, setOpenTopicsAccordion] = useState<boolean>(false);
+  const [openCompaniesAccordion, setOpenCompaniesAccordion] = useState<boolean>(false);
+  const [maximizedPanel, setMaximizedPanel] = useState<"none" | "left" | "editor" | "console">("none");
+  const [leftCollapsed, setLeftCollapsed] = useState<boolean>(false);
+  const [editorCollapsed, setEditorCollapsed] = useState<boolean>(false);
+  const [leftPanePct, setLeftPanePct] = useState<number>(46);
   const [isResizingSplit, setIsResizingSplit] = useState<boolean>(false);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
+  const descAccordionsRef = useRef<HTMLDivElement | null>(null);
   const [showProblemList, setShowProblemList] = useState(false);
   const [problemSearch, setProblemSearch] = useState("");
   const [difficultyFilter, setDifficultyFilter] = useState<"All" | "Easy" | "Medium" | "Hard">("All");
@@ -2368,7 +2389,7 @@ export function CodingWorkspace({
                         testsTotal: null,
                         score: null,
                         message:
-                          "Graded Submit (hidden test cases & 450+ Company OA Sheet) unlocks with an active Batch 2.0 enrollment. Visit /courses/complete-placement-batch-2 or check /my/orders if your UTR is pending verification.",
+                          "Graded Submit (hidden test cases & 450+ Company OA Sheet) unlocks with an active Batch 2.0 enrollment (₹2,399 Full Cohort or ₹750 Monthly). Visit /courses/complete-placement-batch-2 to enroll instantly via Razorpay.",
                       });
                       setRunVerdict("Enrollment Required");
                     }}

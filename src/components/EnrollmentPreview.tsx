@@ -88,7 +88,7 @@ export default function EnrollmentPreview({
               href="/my/orders"
               className="inline-flex h-11 items-center justify-center rounded-xl border border-stone-200 dark:border-white/10 px-6 text-sm font-medium text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-white/5 transition-colors"
             >
-              Already paid? Track your UTR verification
+              View orders &amp; Razorpay billing
             </Link>
           ) : (
             <Link
