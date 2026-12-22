@@ -1,5 +1,6 @@
 import { runJavaScript } from "./js-runtime";
 import { PYTHON_TRACER } from "./python-tracer";
+import { extractJavaTraceFromStdout, instrumentJavaForTrace } from "./java-tracer";
 import type { TraceResult } from "./types";
 
 interface PyodideInstance {
@@ -127,6 +128,31 @@ export async function executeAndTrace(
 
   if (language === "cpp" || language === "java") {
     try {
+      if (language === "java" && trace) {
+        options.onProgress?.("Tracing Java (JDK 21) execution...");
+        const instrumentedCode = instrumentJavaForTrace(sourceCode);
+        const tracedRes = await fetch("/api/compile", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ language: "java", code: instrumentedCode, stdin }),
+        });
+        const tracedData = (await tracedRes.json()) as {
+          stdout?: string;
+          error?: { message: string; line?: number } | null;
+          runtimeMs?: number;
+        };
+
+        if (!tracedData.error) {
+          return extractJavaTraceFromStdout(
+            tracedData.stdout ?? "",
+            null,
+            typeof tracedData.runtimeMs === "number" ? tracedData.runtimeMs : undefined
+          );
+        }
+
+        // Fallback to uninstrumented compile so real user syntax/runtime errors report exact line numbers
+      }
+
       options.onProgress?.(`Compiling & running ${language.toUpperCase()}...`);
       const res = await fetch("/api/compile", {
         method: "POST",

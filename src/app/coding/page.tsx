@@ -803,7 +803,7 @@ export function CodingWorkspace({
     return 0;
   };
 
-  const runTraceForLanguage = async (lang: "python" | "javascript", source: string) => {
+  const runTraceForLanguage = async (lang: "java" | "python" | "javascript", source: string) => {
     setDiagramNotice("");
     setIsTracing(true);
     setIsRunning(true);
@@ -882,10 +882,10 @@ export function CodingWorkspace({
   };
 
   const handleRunAndAnimate = async () => {
-    if (language !== "python" && language !== "javascript") {
+    if (language !== "java" && language !== "python" && language !== "javascript") {
       setActiveLeftTab("diagram");
       setDiagramNotice(
-        `Live step-by-step diagram tracing runs in Python 3. Click "Run" to execute ${language.toUpperCase()} testcases in the console, or switch to Python 3 to watch memory pointers step.`
+        `Live step-by-step diagram tracing runs in Java (JDK 21) and Python 3. Click "Run" to execute ${language.toUpperCase()} testcases in the console, or switch to Java (JDK 21) to watch memory pointers step.`
       );
       return;
     }
@@ -1848,20 +1848,20 @@ export function CodingWorkspace({
                   <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: "100%", textAlign: "center", gap: "0.85rem", color: "var(--text-muted)", padding: "1.5rem" }}>
                     <div style={{ fontSize: "1.5rem", color: "var(--brand-primary)" }}>✦</div>
                     <div style={{ fontWeight: 600, fontSize: "0.95rem", color: "var(--text-primary)" }}>
-                      {diagramNotice ? "Python 3 Diagram Tracer" : "Interactive Diagram Ready"}
+                      {diagramNotice ? "Java & Python Diagram Tracer" : "Interactive Diagram Ready"}
                     </div>
                     <p style={{ fontSize: "0.85rem", maxWidth: "360px", lineHeight: 1.55, color: diagramNotice ? "var(--accent-amber)" : "var(--text-muted)" }}>
                       {diagramNotice ||
-                        'Click "Animate Diagram" in the editor toolbar to run your solution and see the data structure animate step by step.'}
+                        'Click "Animate Diagram" in the editor toolbar to run your Java or Python solution and watch arrays, pointers, maps, linked lists, and trees animate step by step.'}
                     </p>
                     {diagramNotice && (
                       <button
                         type="button"
                         onClick={() => {
-                          const pyTemplate = selectedProblem.templates.python;
-                          setLanguage("python");
-                          setCode(pyTemplate);
-                          void runTraceForLanguage("python", pyTemplate);
+                          const javaTemplate = selectedProblem.templates.java;
+                          setLanguage("java");
+                          setCode(javaTemplate);
+                          void runTraceForLanguage("java", javaTemplate);
                         }}
                         style={{
                           padding: "0.5rem 1rem",
@@ -1873,7 +1873,7 @@ export function CodingWorkspace({
                           cursor: "pointer",
                         }}
                       >
-                        Switch to Python 3 &amp; Animate →
+                        Switch to Java (JDK 21) &amp; Animate →
                       </button>
                     )}
                   </div>

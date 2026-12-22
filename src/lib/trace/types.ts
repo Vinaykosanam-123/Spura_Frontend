@@ -37,5 +37,5 @@ export type TraceResult = {
   runtimeMs?: number;
 };
 
-export type VisualLanguage = "python" | "javascript";
-export const VISUAL_LANGUAGES: readonly string[] = ["python", "javascript"];
+export type VisualLanguage = "java" | "python" | "javascript";
+export const VISUAL_LANGUAGES: readonly string[] = ["java", "python", "javascript"];
