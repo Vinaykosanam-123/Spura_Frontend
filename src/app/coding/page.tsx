@@ -302,7 +302,7 @@ export function CodingWorkspace({
   const validInitialLang: EditorLanguage =
     initialLang === "cpp" || initialLang === "java" || initialLang === "python"
       ? initialLang
-      : "python";
+      : "java";
   const [problemsList, setProblemsList] = useState<Problem[]>(CURATED_PROBLEMS);
   const [selectedProblem, setSelectedProblem] = useState<Problem>(() => {
     if (initialSlug) {
@@ -2276,9 +2276,9 @@ export function CodingWorkspace({
                     cursor: "pointer",
                   }}
                 >
-                  <option value="python">Python 3</option>
-                  <option value="cpp">C++ (G++ 14)</option>
                   <option value="java">Java (JDK 21)</option>
+                  <option value="cpp">C++ (G++ 14)</option>
+                  <option value="python">Python 3</option>
                 </select>
 
                 <button

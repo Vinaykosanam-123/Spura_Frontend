@@ -142,7 +142,7 @@ function EnrollInner() {
               <input id="user" required value={userId} onChange={(e) => setUserId(e.target.value)} className={inputCls} placeholder="user uuid from Users tab or /auth/me" />
             )}
           </Field>
-          <p className="text-xs text-stone-500">State is set to <code>active</code> (2-year access from activation).</p>
+          <p className="text-xs text-stone-500">State is set to <code>active</code> (12-month access from activation).</p>
         </AdminForm>
 
         <section className="card-calm rounded-2xl p-6">

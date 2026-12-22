@@ -94,21 +94,16 @@ export default async function CourseDetailPage({
 
       {/* Language Clarity Banner */}
       <div
-        className="mt-6 rounded-2xl border border-amber-500/30 bg-amber-500/[0.08] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+        className="mt-6 rounded-2xl border border-amber-500/30 bg-amber-500/[0.08] p-4"
         aria-label="Language and teaching medium"
       >
-        <div className="space-y-1">
-          <p className="text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-            Language &amp; Teaching Medium
-          </p>
-          <p className="text-sm text-stone-800 dark:text-stone-200">
-            <strong>100% English</strong> code, slides, notes &amp; compiler IDE ·{' '}
-            <strong>Telugu + English</strong> live intuition &amp; memory walkthroughs so every student follows clearly.
-          </p>
-        </div>
-        <span className="shrink-0 inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-white/80 dark:bg-white/10 text-stone-800 dark:text-stone-100 border border-stone-200 dark:border-white/15">
-          Pan-India &amp; Bilingual Friendly
-        </span>
+        <p className="text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
+          Teaching Medium &amp; Primary Language
+        </p>
+        <p className="mt-1 text-sm text-stone-800 dark:text-stone-200">
+          <strong>Java-first</strong> DSA &amp; placement code in English ·{' '}
+          <strong>Telugu + English</strong> live explanations and memory walkthroughs.
+        </p>
       </div>
 
       {/* Value & Trust Highlights */}
@@ -144,39 +139,14 @@ export default async function CourseDetailPage({
         )}
       </section>
 
-      <section className="mt-8" aria-label="Open batches">
+      <section id="enroll" className="mt-8" aria-label="Choose payment option">
         <h2 className="text-xl font-semibold text-stone-900 dark:text-stone-100 mb-3">
-          Open batches
+          Enroll Now
         </h2>
-
-        {/* Instant Razorpay Gateway Enrollment Guide */}
-        <ol
-          className="mb-5 grid gap-3 sm:grid-cols-3 rounded-2xl border border-emerald-500/25 bg-emerald-500/[0.06] p-4 text-xs"
-          aria-label="How enrollment works"
-        >
-          <li>
-            <p className="font-bold text-emerald-700 dark:text-emerald-300">1. Choose ₹2,399 or ₹750</p>
-            <p className="mt-1 text-stone-600 dark:text-stone-400">
-              Select either the Full Cohort Plan (₹2,399 · 12 months) or the Monthly Plan (₹750 · 1 month) below.
-            </p>
-          </li>
-          <li>
-            <p className="font-bold text-emerald-700 dark:text-emerald-300">2. Pay Securely via Razorpay</p>
-            <p className="mt-1 text-stone-600 dark:text-stone-400">
-              Complete payment via UPI (PhonePe, GPay, Paytm), Debit/Credit Card, or NetBanking in Razorpay Checkout.
-            </p>
-          </li>
-          <li>
-            <p className="font-bold text-emerald-700 dark:text-emerald-300">3. Instant Classroom Unlock</p>
-            <p className="mt-1 text-stone-600 dark:text-stone-400">
-              Your Batch 2.0 classroom, 450+ OA judge, HD replays &amp; official tax invoice activate immediately.
-            </p>
-          </li>
-        </ol>
 
         <BatchTable batches={course.batches} pricingPlans={course.pricingPlans} />
         <p className="mt-4 text-sm text-stone-500 dark:text-stone-400">
-          Select an open batch above to create an order and proceed to checkout, view your{' '}
+          View your{' '}
           <Link href="/my/orders" className="underline underline-offset-4 hover:text-stone-900 dark:hover:text-white">
             orders and invoices
           </Link>

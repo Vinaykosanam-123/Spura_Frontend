@@ -34,8 +34,8 @@ export default function CourseCard({ course }: CourseCardProps) {
               {courseDurationLabel(course)}
             </span>
           </span>
-          <span className="font-medium text-stone-700 dark:text-stone-300">
-            {course.openBatchCount ?? 0} open
+          <span className="font-semibold text-amber-600 dark:text-amber-400">
+            View Course →
           </span>
         </div>
       </article>

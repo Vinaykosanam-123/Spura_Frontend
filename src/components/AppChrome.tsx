@@ -111,7 +111,7 @@ function StudentShell({
               href="/courses"
               className="px-3 py-1.5 rounded-lg text-stone-600 dark:text-slate-300 hover:text-stone-950 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-white/5 transition-colors"
             >
-              Roadmap
+              Courses
             </Link>
             <Link
               href="/coding"
@@ -242,7 +242,7 @@ function StudentShell({
                   Coding Compiler
                 </Link>
                 <Link href="/courses" onClick={() => setMenuOpen(false)} className={linkCls(pathname.startsWith('/courses'))}>
-                  Course Roadmap
+                  Courses
                 </Link>
                 {isStaff && (
                   <Link href="/studio" onClick={() => setMenuOpen(false)} className={linkCls(pathname.startsWith('/studio'))}>
@@ -303,7 +303,7 @@ function StudentShell({
               Coding Compiler
             </Link>
             <Link href="/courses" className={linkCls(pathname.startsWith('/courses'))}>
-              Course Roadmap
+              Courses
             </Link>
             {isStaff && (
               <Link href="/studio" className={linkCls(pathname.startsWith('/studio'))}>
@@ -325,7 +325,7 @@ function StudentShell({
 
 const SITE_NAV_ITEMS = [
   { href: '/#batch-2', label: 'Batch 2.0', match: [], cls: 'hidden xl:inline-flex' },
-  { href: '/courses', label: 'Roadmap', match: ['/courses'], cls: 'hidden md:inline-flex' },
+  { href: '/courses', label: 'Courses', match: ['/courses'], cls: 'hidden md:inline-flex' },
   { href: '/coding', label: 'Compiler', match: ['/coding'], cls: 'hidden md:inline-flex' },
   { href: '/visualize', label: 'Visualizers', match: ['/visualize'], cls: 'hidden md:inline-flex' },
   { href: '/bank', label: '450+ Sheet', match: ['/bank', '/practice'], cls: 'hidden lg:inline-flex' },
@@ -474,7 +474,7 @@ function SiteHeader({ user, authChecked }: { user: User | null; authChecked: boo
               onClick={() => setMobileMenuOpen(false)}
               className="px-3.5 py-2.5 rounded-xl text-sm font-medium text-stone-700 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-white/5"
             >
-              Course Roadmap
+              Courses
             </Link>
             <Link
               href="/coding"

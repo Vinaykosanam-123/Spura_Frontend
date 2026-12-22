@@ -55,33 +55,35 @@ export default function CatalogPage() {
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       <div className="mb-8">
-        <h1 className="text-3xl font-bold text-stone-900 dark:text-stone-100 mb-2">Course Catalog</h1>
-        <p className="text-stone-600 dark:text-stone-400">Browse available courses and find your next learning path.</p>
+        <h1 className="text-3xl font-bold text-stone-900 dark:text-stone-100 mb-2">Courses</h1>
+        <p className="text-stone-600 dark:text-stone-400">Explore our live Java-first DSA &amp; placement cohorts.</p>
       </div>
 
-      <div className="flex flex-col sm:flex-row gap-4 mb-8">
-        <div className="relative flex-1">
-          <input
-            type="search"
-            placeholder="Search by title or description..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full px-4 py-2 border border-stone-300 dark:border-white/10 rounded-xl bg-white dark:bg-[#0F1319] text-stone-900 dark:text-stone-100 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent"
-            aria-label="Search courses"
-          />
+      {courses.length > 2 && (
+        <div className="flex flex-col sm:flex-row gap-4 mb-8">
+          <div className="relative flex-1">
+            <input
+              type="search"
+              placeholder="Search by title or description..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-full px-4 py-2 border border-stone-300 dark:border-white/10 rounded-xl bg-white dark:bg-[#0F1319] text-stone-900 dark:text-stone-100 placeholder-stone-400 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+              aria-label="Search courses"
+            />
+          </div>
+          <select
+            value={levelFilter}
+            onChange={(e) => setLevelFilter(e.target.value as typeof levelFilter)}
+            className="px-4 py-2 border border-stone-300 dark:border-white/10 rounded-xl bg-white dark:bg-[#0F1319] text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent"
+            aria-label="Filter by level"
+          >
+            <option value="all">All Levels</option>
+            <option value="beginner">Beginner</option>
+            <option value="intermediate">Intermediate</option>
+            <option value="advanced">Advanced</option>
+          </select>
         </div>
-        <select
-          value={levelFilter}
-          onChange={(e) => setLevelFilter(e.target.value as typeof levelFilter)}
-          className="px-4 py-2 border border-stone-300 dark:border-white/10 rounded-xl bg-white dark:bg-[#0F1319] text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent"
-          aria-label="Filter by level"
-        >
-          <option value="all">All Levels</option>
-          <option value="beginner">Beginner</option>
-          <option value="intermediate">Intermediate</option>
-          <option value="advanced">Advanced</option>
-        </select>
-      </div>
+      )}
 
       {error && (
         <div className="mb-6 p-4 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-xl text-red-700 dark:text-red-400" role="alert">

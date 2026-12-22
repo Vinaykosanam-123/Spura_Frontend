@@ -188,7 +188,7 @@ const FAQS: FaqItem[] = [
   },
   {
     question: "What if I miss a live session or have college semester exams?",
-    answer: "Every single live class is recorded in crystal-clear 1080p HD and uploaded to your dashboard within 2 hours of class completion. You receive 2 full years of unlimited access to all recordings, slides, notes, and problem solution code with zero buffering.",
+    answer: "Every single live class is recorded in crystal-clear 1080p HD and uploaded to your dashboard within 2 hours of class completion. You receive 12 full months of unlimited access to all recordings, slides, notes, and Java solution code with zero buffering.",
   },
   {
     question: "How is the diagrammatic visualizer different from standard platforms?",
@@ -265,49 +265,49 @@ export default function Home() {
     {
       step: 1,
       activeLine: 2,
-      line: "left, right = 0, 4",
-      msg: "Initialize two pointers at opposite ends of the sorted array.",
+      line: "int left = 0, right = 4;",
+      msg: "Initialize two pointers at opposite ends of the sorted int[] array.",
       leftIdx: 0,
       rightIdx: 4,
       sum: "2 + 15 = 17",
       comparison: "17 > 9",
-      status: "Sum too large (17 > 9) → Move right pointer left (right -= 1)",
+      status: "Sum too large (17 > 9) → Move right pointer left (right--)",
       matched: false,
     },
     {
       step: 2,
       activeLine: 8,
-      line: "right = 3",
+      line: "right--; // right = 3",
       msg: "Right pointer shifts to index 3 (value 11). Re-evaluating pair sum.",
       leftIdx: 0,
       rightIdx: 3,
       sum: "2 + 11 = 13",
       comparison: "13 > 9",
-      status: "Sum too large (13 > 9) → Move right pointer left (right -= 1)",
+      status: "Sum too large (13 > 9) → Move right pointer left (right--)",
       matched: false,
     },
     {
       step: 3,
       activeLine: 10,
-      line: "left = 1",
-      msg: "Right shifts to index 2 (value 6): 2 + 6 = 8 < 9 → Move left pointer right (left += 1)",
+      line: "left++; // left = 1",
+      msg: "Right shifts to index 2 (value 6): 2 + 6 = 8 < 9 → Move left pointer right (left++)",
       leftIdx: 0,
       rightIdx: 2,
       sum: "2 + 6 = 8",
       comparison: "8 < 9",
-      status: "Sum too small (8 < 9) → Increment left pointer (left += 1)",
+      status: "Sum too small (8 < 9) → Increment left pointer (left++)",
       matched: false,
     },
     {
       step: 4,
       activeLine: 6,
-      line: "return [1, 2]",
-      msg: "nums[1] + nums[2] = 3 + 6 = 9 == target! Optimal O(n) solution found.",
+      line: "return new int[]{1, 2};",
+      msg: "nums[1] + nums[2] = 3 + 6 = 9 == target! Optimal O(n) Java solution found.",
       leftIdx: 1,
       rightIdx: 2,
       sum: "3 + 6 = 9",
       comparison: "9 == 9 ✓",
-      status: "Target Matched in O(n) Time & O(1) Space → Return [1, 2]",
+      status: "Target Matched in O(n) Time & O(1) Space → return new int[]{1, 2}",
       matched: true,
     },
   ];
@@ -551,10 +551,10 @@ export default function Home() {
           >
             <div>
               <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--text-primary)", marginBottom: "0.2rem" }}>
-                5,000+
+                20+
               </div>
               <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                Engineers Mentored &amp; Placed
+                Students Personally Mentored
               </div>
             </div>
 
@@ -572,13 +572,13 @@ export default function Home() {
                 54+ Problems
               </div>
               <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
-                Visual Compiler &amp; 11 DSA Labs
+                Java Visual Compiler &amp; 11 DSA Labs
               </div>
             </div>
 
             <div>
               <div style={{ fontSize: "2rem", fontWeight: 800, color: "var(--accent-amber)", marginBottom: "0.2rem" }}>
-                2 Full Years
+                12 Months
               </div>
               <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>
                 100+ Hrs Live + 1080p Replay
@@ -661,7 +661,7 @@ export default function Home() {
                   border: "1px solid rgba(16, 185, 129, 0.3)",
                 }}
               >
-                ● Python 3.12 Live
+                ● Java 21 Live
               </span>
             </div>
 
@@ -767,16 +767,18 @@ export default function Home() {
               }}
             >
               {[
-                { ln: 1, indent: 0, content: <><span style={{ color: "var(--accent-rose)", fontWeight: 700 }}>def</span> <span style={{ color: "var(--brand-primary)", fontWeight: 700 }}>twoSumSorted</span>(nums, target):</> },
-                { ln: 2, indent: 1, content: <>left, right = <span style={{ color: "var(--accent-cyan)", fontWeight: 700 }}>0</span>, <span style={{ color: "var(--accent-amber)", fontWeight: 600 }}>len</span>(nums) - <span style={{ color: "var(--accent-cyan)", fontWeight: 700 }}>1</span></> },
-                { ln: 3, indent: 1, content: <><span style={{ color: "var(--accent-rose)", fontWeight: 700 }}>while</span> left &lt; right:</> },
-                { ln: 4, indent: 2, content: <>curr_sum = nums[left] + nums[right]</> },
-                { ln: 5, indent: 2, content: <><span style={{ color: "var(--accent-rose)", fontWeight: 700 }}>if</span> curr_sum == target:</> },
-                { ln: 6, indent: 3, content: <><span style={{ color: "var(--accent-emerald)", fontWeight: 700 }}>return</span> [left, right]  <span style={{ color: "var(--text-muted)" }}># O(n) Match!</span></> },
-                { ln: 7, indent: 2, content: <><span style={{ color: "var(--accent-rose)", fontWeight: 700 }}>elif</span> curr_sum &gt; target:</> },
-                { ln: 8, indent: 3, content: <>right -= <span style={{ color: "var(--accent-cyan)", fontWeight: 700 }}>1</span>  <span style={{ color: "var(--text-muted)" }}># Shrink from right</span></> },
-                { ln: 9, indent: 2, content: <><span style={{ color: "var(--accent-rose)", fontWeight: 700 }}>else</span>:</> },
-                { ln: 10, indent: 3, content: <>left += <span style={{ color: "var(--accent-cyan)", fontWeight: 700 }}>1</span>   <span style={{ color: "var(--text-muted)" }}># Advance from left</span></> },
+                { ln: 1, indent: 0, content: <><span style={{ color: "var(--accent-rose)", fontWeight: 700 }}>public int</span>[] <span style={{ color: "var(--brand-primary)", fontWeight: 700 }}>twoSumSorted</span>(<span style={{ color: "var(--accent-amber)", fontWeight: 600 }}>int</span>[] nums, <span style={{ color: "var(--accent-amber)", fontWeight: 600 }}>int</span> target) {'{'}</> },
+                { ln: 2, indent: 1, content: <><span style={{ color: "var(--accent-amber)", fontWeight: 600 }}>int</span> left = <span style={{ color: "var(--accent-cyan)", fontWeight: 700 }}>0</span>, right = nums.length - <span style={{ color: "var(--accent-cyan)", fontWeight: 700 }}>1</span>;</> },
+                { ln: 3, indent: 1, content: <><span style={{ color: "var(--accent-rose)", fontWeight: 700 }}>while</span> (left &lt; right) {'{'}</> },
+                { ln: 4, indent: 2, content: <><span style={{ color: "var(--accent-amber)", fontWeight: 600 }}>int</span> currSum = nums[left] + nums[right];</> },
+                { ln: 5, indent: 2, content: <><span style={{ color: "var(--accent-rose)", fontWeight: 700 }}>if</span> (currSum == target)</> },
+                { ln: 6, indent: 3, content: <><span style={{ color: "var(--accent-emerald)", fontWeight: 700 }}>return new int</span>[]{'{'}left, right{'}'};  <span style={{ color: "var(--text-muted)" }}>// O(n) Match!</span></> },
+                { ln: 7, indent: 2, content: <><span style={{ color: "var(--accent-rose)", fontWeight: 700 }}>else if</span> (currSum &gt; target)</> },
+                { ln: 8, indent: 3, content: <>right--;  <span style={{ color: "var(--text-muted)" }}>// Shrink from right</span></> },
+                { ln: 9, indent: 2, content: <><span style={{ color: "var(--accent-rose)", fontWeight: 700 }}>else</span></> },
+                { ln: 10, indent: 3, content: <>left++;   <span style={{ color: "var(--text-muted)" }}>// Advance from left</span></> },
+                { ln: 11, indent: 1, content: <>{'}'}</> },
+                { ln: 12, indent: 0, content: <>{'}'}</> },
               ].map((row) => {
                 const isActive = currentDemo.activeLine === row.ln;
                 const isSuccessLine = currentDemo.matched && (row.ln === 5 || row.ln === 6);
@@ -1236,11 +1238,11 @@ export default function Home() {
           <div className="glass-card" style={{ padding: "1.75rem" }}>
             <div style={{ fontSize: "1.8rem", marginBottom: "0.85rem" }}>♾️</div>
             <h3 style={{ fontSize: "1.2rem", fontWeight: 700, marginBottom: "0.5rem", color: "var(--text-primary)" }}>
-              2-Year Full Replay Access
+              12-Month Full Replay Access
             </h3>
             <p style={{ color: "var(--text-secondary)", fontSize: "0.9rem", lineHeight: 1.6 }}>
               Have college semester exams or a hectic schedule? Every single class recording is archived in full
-              1080p HD, accessible on-demand 24/7 with zero buffering for 2 full years.
+              1080p HD, accessible on-demand 24/7 with zero buffering for 12 full months.
             </p>
           </div>
 
@@ -1290,7 +1292,7 @@ export default function Home() {
               marginBottom: "0.5rem",
             }}
           >
-            Structured 16-Week Roadmap
+            Structured 16-Week Curriculum
           </div>
           <h2 style={{ fontSize: "clamp(1.65rem, 4vw, 2.3rem)", fontWeight: 800, letterSpacing: "-0.02em", marginBottom: "0.85rem" }}>
             Comprehensive Syllabus Designed for Placements
@@ -1584,7 +1586,7 @@ export default function Home() {
                 </div>
 
                 <Link
-                  href={primaryCourseHref}
+                  href={`${primaryCourseHref}#enroll`}
                   className="glow-btn"
                   style={{
                     display: "flex",

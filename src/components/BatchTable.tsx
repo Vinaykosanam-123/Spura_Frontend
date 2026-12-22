@@ -5,10 +5,9 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, type ApiError } from '@/lib/api';
 import type { Batch, Enrollment, PaymentOrder, PricingPlan } from '@/lib/types';
-import { batchEnd, batchStart, batchTitle } from '@/lib/types';
-import { formatDate, formatPrice } from '@/lib/format';
+import { batchTitle } from '@/lib/types';
+import { formatPrice } from '@/lib/format';
 import {
-  RAZORPAY_GATEWAY_LINK,
   filterAllowedPricingPlans,
   isAllowedPlanAmountMinor,
   loadRazorpayCheckoutScript,
@@ -24,11 +23,8 @@ export default function BatchTable({
 }) {
   const router = useRouter();
   const activePlans = filterAllowedPricingPlans(pricingPlans);
-  const [selectedPlanId, setSelectedPlanId] = useState<string>(activePlans[0]?.id ?? '');
-  const selectedPlan =
-    activePlans.find((p) => p.id === selectedPlanId) ?? activePlans[0] ?? null;
 
-  const [busyBatchId, setBusyBatchId] = useState<string | null>(null);
+  const [busyPlanId, setBusyPlanId] = useState<string | null>(null);
   const [verifyingPayment, setVerifyingPayment] = useState(false);
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [errorMsg, setErrorMsg] = useState<string>('');
@@ -46,7 +42,6 @@ export default function BatchTable({
     plansRef.current = activePlans;
   }, [batches, activePlans]);
 
-  // Preload Razorpay Checkout script in the background for instant modal opening
   useEffect(() => {
     void loadRazorpayCheckoutScript();
   }, []);
@@ -82,7 +77,7 @@ export default function BatchTable({
               }));
             }
             setStatusMsg(
-              `Payment verified! Your Batch 2.0 classroom & tax invoice${verified.invoice?.invoiceNumber ? ` (${verified.invoice.invoiceNumber})` : ''} are now active.`,
+              `Payment verified! Your classroom & invoice${verified.invoice?.invoiceNumber ? ` (${verified.invoice.invoiceNumber})` : ''} are now active.`,
             );
             router.push('/my/curriculum');
           } catch (verifyErr: unknown) {
@@ -100,9 +95,7 @@ export default function BatchTable({
           setErrorMsg(msg);
         },
         onDismiss: () => {
-          setStatusMsg(
-            'Checkout window closed. Click Pay with Razorpay below anytime to complete enrollment.',
-          );
+          setStatusMsg('Checkout closed. Click either option below anytime to pay.');
         },
       });
     },
@@ -178,7 +171,7 @@ export default function BatchTable({
               const q = params.toString();
               window.history.replaceState({}, '', `${window.location.pathname}${q ? `?${q}` : ''}`);
 
-              setBusyBatchId(targetBatch.id);
+              setBusyPlanId(chosenPlan?.id ?? targetBatch.id);
               try {
                 let orderToPay: PaymentOrder;
                 if (
@@ -204,7 +197,7 @@ export default function BatchTable({
                 const err = e as ApiError;
                 setErrorMsg(err?.message ?? 'Could not open Razorpay checkout.');
               } finally {
-                if (active) setBusyBatchId(null);
+                if (active) setBusyPlanId(null);
               }
             }
           }
@@ -226,12 +219,16 @@ export default function BatchTable({
     );
   }
 
-  const handleEnroll = async (b: Batch) => {
+  const primaryBatch = batches[0]!;
+  const enrolledId = enrolledBatchIds[primaryBatch.id];
+  const isBatchOpen = primaryBatch.availableSeats > 0;
+
+  const handleDirectPay = async (b: Batch, plan: PricingPlan | null) => {
     setErrorMsg('');
     setStatusMsg('');
 
     if (signedIn === false) {
-      const planSuffix = selectedPlan?.id ? `&planId=${encodeURIComponent(selectedPlan.id)}` : '';
+      const planSuffix = plan?.id ? `&planId=${encodeURIComponent(plan.id)}` : '';
       const back =
         typeof window !== 'undefined'
           ? `${window.location.pathname}?autoEnroll=${encodeURIComponent(b.id)}${planSuffix}`
@@ -245,21 +242,16 @@ export default function BatchTable({
       return;
     }
 
-    const applicablePlan = activePlans.find(
-      (p) =>
-        p.id === (selectedPlan?.id ?? '') &&
-        p.active &&
-        (p.batchId === null || p.batchId === b.id),
-    );
-    const desiredAmount = applicablePlan?.amountMinor ?? b.tuitionAmountMinor;
+    const desiredAmount = plan?.amountMinor ?? b.tuitionAmountMinor;
     if (!isAllowedPlanAmountMinor(desiredAmount)) {
       setErrorMsg('Please select either ₹2,399 (Full Cohort) or ₹750 (Monthly Plan).');
       return;
     }
 
     const existingOrder = ordersByBatchId[b.id];
+    const busyKey = plan?.id ?? b.id;
 
-    setBusyBatchId(b.id);
+    setBusyPlanId(busyKey);
     try {
       let orderToPay: PaymentOrder;
       if (
@@ -271,7 +263,7 @@ export default function BatchTable({
       } else {
         const { order } = await api.createOrder({
           batchId: b.id,
-          ...(applicablePlan ? { planId: applicablePlan.id } : {}),
+          ...(plan ? { planId: plan.id } : {}),
         });
         orderToPay = order;
         setOrdersByBatchId((prev) => ({ ...prev, [b.id]: order }));
@@ -282,9 +274,10 @@ export default function BatchTable({
     } catch (e: unknown) {
       const err = e as ApiError;
       if (err?.status === 401) {
+        const planSuffix = plan?.id ? `&planId=${encodeURIComponent(plan.id)}` : '';
         const nextPath =
           typeof window !== 'undefined'
-            ? `${window.location.pathname}?autoEnroll=${encodeURIComponent(b.id)}`
+            ? `${window.location.pathname}?autoEnroll=${encodeURIComponent(b.id)}${planSuffix}`
             : '/courses';
         router.push(`/login?next=${encodeURIComponent(nextPath)}`);
         return;
@@ -297,79 +290,37 @@ export default function BatchTable({
       }
       setErrorMsg(err?.message ?? 'Could not initiate Razorpay checkout.');
     } finally {
-      setBusyBatchId(null);
+      setBusyPlanId(null);
     }
   };
 
+  if (enrolledId) {
+    return (
+      <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/10 p-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="text-sm font-bold text-emerald-700 dark:text-emerald-300">
+            ✓ You are enrolled in {batchTitle(primaryBatch)}
+          </p>
+          <p className="mt-0.5 text-xs text-stone-600 dark:text-stone-400">
+            Your classroom, live classes, 12-month HD replays, and 450+ OA bank are active.
+          </p>
+        </div>
+        <Link
+          href={
+            enrolledId !== 'active'
+              ? `/my/curriculum?enrollmentId=${encodeURIComponent(enrolledId)}`
+              : '/my/curriculum'
+          }
+          className="inline-flex h-10 items-center rounded-xl bg-emerald-600 hover:bg-emerald-500 px-5 text-sm font-semibold text-white transition-colors"
+        >
+          Go to Classroom →
+        </Link>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4">
-      {activePlans.length > 0 && (
-        <div className="space-y-2.5" role="radiogroup" aria-label="Choose payment option">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-semibold uppercase tracking-wide text-stone-500 dark:text-stone-400">
-              Choose 1 of 2 Price-Locked Options
-            </p>
-            <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
-              🔒 Secured by Razorpay ({RAZORPAY_GATEWAY_LINK.replace('https://', '')})
-            </span>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {activePlans.map((p) => {
-              const isSelected = (selectedPlan?.id ?? '') === p.id;
-              const isMonthly = p.amountMinor === 75000 || p.accessMonthsDefault <= 1;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={isSelected}
-                  onClick={() => setSelectedPlanId(p.id)}
-                  className={`text-left rounded-xl p-4 border transition-all ${
-                    isSelected
-                      ? 'border-amber-500 bg-amber-500/10 ring-2 ring-amber-500/30'
-                      : 'border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] hover:border-amber-500/50'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-sm font-bold text-stone-900 dark:text-stone-100">
-                      {isMonthly ? 'Monthly Plan (₹750)' : 'Full Cohort Plan (₹2,399)'}
-                    </span>
-                    <span
-                      className={`text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${
-                        isMonthly
-                          ? 'bg-stone-200/80 dark:bg-white/10 text-stone-700 dark:text-stone-300'
-                          : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
-                      }`}
-                    >
-                      {isMonthly ? 'Flexible' : 'Best Value'}
-                    </span>
-                  </div>
-                  <p className="mt-1.5 text-xl font-extrabold text-amber-600 dark:text-amber-400">
-                    {formatPrice(p.amountMinor, p.currency)}
-                    {isMonthly ? (
-                      <span className="text-xs font-medium text-stone-500 dark:text-stone-400">
-                        {' '}
-                        / month
-                      </span>
-                    ) : (
-                      <span className="text-xs font-medium text-stone-500 dark:text-stone-400">
-                        {' '}
-                        one-time
-                      </span>
-                    )}
-                  </p>
-                  <p className="mt-1 text-xs text-stone-600 dark:text-stone-400">
-                    {isMonthly
-                      ? '1-month full access · instant Razorpay activation'
-                      : `${p.accessMonthsDefault} months full access · all live classes, replays & 450+ OA bank`}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
       {errorMsg && (
         <div
           className="p-3.5 rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/40 text-sm text-red-700 dark:text-red-300 flex flex-wrap items-center justify-between gap-2"
@@ -404,86 +355,93 @@ export default function BatchTable({
         </div>
       )}
 
-      <div className="overflow-x-auto border border-stone-200 dark:border-white/10 rounded-xl">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-stone-50 dark:bg-[#161B24] text-stone-600 dark:text-slate-300">
-            <tr>
-              <th className="px-4 py-3 font-medium">Batch</th>
-              <th className="px-4 py-3 font-medium">Dates</th>
-              <th className="px-4 py-3 font-medium">Selected Option</th>
-              <th className="px-4 py-3 font-medium">Seats</th>
-              <th className="px-4 py-3 font-medium text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-stone-200 dark:divide-white/10 bg-white dark:bg-[#0F1319]">
-            {batches.map((b) => {
-              const enrolledId = enrolledBatchIds[b.id];
-              const displayAmount =
-                selectedPlan && (selectedPlan.batchId === null || selectedPlan.batchId === b.id)
-                  ? selectedPlan.amountMinor
-                  : b.tuitionAmountMinor;
-              const displayCurrency = selectedPlan?.currency ?? b.currency;
-              const isBusy = busyBatchId === b.id || verifyingPayment;
-              return (
-                <tr key={b.id}>
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-stone-900 dark:text-stone-100">
-                      {batchTitle(b)}
-                    </div>
-                    <div className="text-xs text-stone-500 dark:text-slate-400">{b.code}</div>
-                  </td>
-                  <td className="px-4 py-3 text-stone-600 dark:text-stone-400 whitespace-nowrap">
-                    {formatDate(batchStart(b))} → {formatDate(batchEnd(b))}
-                  </td>
-                  <td className="px-4 py-3 whitespace-nowrap font-semibold text-amber-600 dark:text-amber-400">
-                    {formatPrice(displayAmount, displayCurrency)}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={
-                        b.availableSeats > 0
-                          ? 'text-emerald-600 dark:text-emerald-400'
-                          : 'text-red-600 dark:text-red-400'
-                      }
-                    >
-                      {b.availableSeats} available
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {activePlans.length > 0 ? (
+          activePlans.map((p) => {
+            const isMonthly = p.amountMinor === 75000 || p.accessMonthsDefault <= 1;
+            const isBusy = busyPlanId === p.id || verifyingPayment;
+            return (
+              <div
+                key={p.id}
+                className={`rounded-2xl p-5 border flex flex-col justify-between gap-4 transition-all ${
+                  isMonthly
+                    ? 'border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319]'
+                    : 'border-amber-500/50 bg-amber-500/[0.06] ring-1 ring-amber-500/20'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-base font-bold text-stone-900 dark:text-stone-100">
+                      {isMonthly ? 'Monthly Plan' : 'Full Cohort Plan'}
                     </span>
-                    <span className="text-stone-500"> / {b.capacity}</span>
-                  </td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap">
-                    {enrolledId ? (
-                      <Link
-                        href={
-                          enrolledId !== 'active'
-                            ? `/my/curriculum?enrollmentId=${encodeURIComponent(enrolledId)}`
-                            : '/my/curriculum'
-                        }
-                        className="inline-flex h-8 items-center rounded-lg bg-emerald-500/15 border border-emerald-500/35 px-3.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/25 transition-colors"
-                      >
-                        ✓ Go to Classroom →
-                      </Link>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={b.availableSeats <= 0 || isBusy}
-                        onClick={() => handleEnroll(b)}
-                        className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-semibold text-xs disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-                      >
-                        {verifyingPayment
-                          ? 'Verifying payment…'
-                          : busyBatchId === b.id
-                            ? 'Opening Razorpay…'
-                            : b.availableSeats > 0
-                              ? `Pay ${formatPrice(displayAmount, displayCurrency)} with Razorpay →`
-                              : 'Full'}
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                    <span
+                      className={`text-[10px] font-bold uppercase tracking-wide px-2.5 py-0.5 rounded-full ${
+                        isMonthly
+                          ? 'bg-stone-200/80 dark:bg-white/10 text-stone-700 dark:text-stone-300'
+                          : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                      }`}
+                    >
+                      {isMonthly ? 'Flexible' : 'Best Value'}
+                    </span>
+                  </div>
+                  <p className="mt-2 text-2xl font-extrabold text-amber-600 dark:text-amber-400">
+                    {formatPrice(p.amountMinor, p.currency)}/-
+                    <span className="text-xs font-medium text-stone-500 dark:text-stone-400">
+                      {isMonthly ? ' / month' : ' one-time'}
+                    </span>
+                  </p>
+                  <p className="mt-1.5 text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+                    {isMonthly
+                      ? '1-month full access · live classes, HD replays & 450+ OA bank'
+                      : `${p.accessMonthsDefault} months full access · all live classes, 12-month HD replays & 450+ OA bank`}
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={!isBatchOpen || isBusy}
+                  onClick={() => void handleDirectPay(primaryBatch, p)}
+                  className={`w-full h-11 rounded-xl font-bold text-sm transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+                    isMonthly
+                      ? 'bg-stone-900 hover:bg-stone-800 dark:bg-white dark:hover:bg-stone-200 text-white dark:text-stone-950'
+                      : 'bg-amber-500 hover:bg-amber-400 text-stone-950'
+                  }`}
+                >
+                  {verifyingPayment
+                    ? 'Verifying payment…'
+                    : busyPlanId === p.id
+                      ? 'Opening Razorpay…'
+                      : !isBatchOpen
+                        ? 'Batch Full'
+                        : `Pay ${formatPrice(p.amountMinor, p.currency)}/- →`}
+                </button>
+              </div>
+            );
+          })
+        ) : (
+          <div className="sm:col-span-2 rounded-2xl p-5 border border-amber-500/40 bg-white dark:bg-[#0F1319] flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-base font-bold text-stone-900 dark:text-stone-100">
+                {batchTitle(primaryBatch)}
+              </p>
+              <p className="mt-1 text-xl font-extrabold text-amber-600 dark:text-amber-400">
+                {formatPrice(primaryBatch.tuitionAmountMinor, primaryBatch.currency)}/-
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={!isBatchOpen || busyPlanId === primaryBatch.id || verifyingPayment}
+              onClick={() => void handleDirectPay(primaryBatch, null)}
+              className="h-11 px-6 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-sm disabled:opacity-50"
+            >
+              {busyPlanId === primaryBatch.id
+                ? 'Opening Razorpay…'
+                : !isBatchOpen
+                  ? 'Batch Full'
+                  : `Pay ${formatPrice(primaryBatch.tuitionAmountMinor, primaryBatch.currency)}/- →`}
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
