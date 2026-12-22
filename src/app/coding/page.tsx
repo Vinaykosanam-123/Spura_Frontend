@@ -424,12 +424,26 @@ export function CodingWorkspace({
   const editorRef = useRef<MonacoEditorHandle | null>(null);
   const decorationsRef = useRef<string[]>([]);
 
+  // Only lazily warm up Pyodide (25MB WASM) when the student actually selects Python 3,
+  // during browser idle time — keeping Java (default) and C++ 100% instant with zero main-thread freeze.
   useEffect(() => {
+    if (language !== "python") return;
+    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+      const id = (window as Window & { requestIdleCallback: (cb: () => void, opts?: { timeout: number }) => number }).requestIdleCallback(
+        () => preloadPythonRuntime(),
+        { timeout: 2500 },
+      );
+      return () => {
+        if ("cancelIdleCallback" in window) {
+          (window as Window & { cancelIdleCallback: (h: number) => void }).cancelIdleCallback(id);
+        }
+      };
+    }
     const timer = setTimeout(() => {
       preloadPythonRuntime();
-    }, 400);
+    }, 1200);
     return () => clearTimeout(timer);
-  }, []);
+  }, [language]);
 
   useEffect(() => {
     if (!showProblemList) return;

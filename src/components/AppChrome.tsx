@@ -101,7 +101,7 @@ function StudentShell({
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF9F6] dark:bg-[#090C10] text-stone-900 dark:text-slate-50">
       {/* Desktop top header (fixed to viewport) */}
-      <header className="hidden md:block fixed top-0 left-0 right-0 z-50 border-b border-stone-200 dark:border-white/10 bg-white/95 dark:bg-[#080B11]/95 backdrop-blur-md">
+      <header className="hidden md:block fixed top-0 left-0 right-0 z-50 border-b border-stone-200 dark:border-white/10 bg-white dark:bg-[#080B11]">
         <nav className="px-6 h-16 flex items-center gap-4" aria-label="Brand">
           <Link href="/" className="flex items-center gap-2.5 shrink-0" aria-label="SPURA home">
             <SpuraLogo size="md" />
@@ -189,7 +189,7 @@ function StudentShell({
         </nav>
       </header>
       {/* Mobile top bar (fixed to viewport) */}
-      <header className="md:hidden fixed top-0 left-0 right-0 z-50 border-b border-stone-200 dark:border-white/10 bg-white/95 dark:bg-[#080B11]/95 backdrop-blur-md">
+      <header className="md:hidden fixed top-0 left-0 right-0 z-50 border-b border-stone-200 dark:border-white/10 bg-white dark:bg-[#080B11]">
         <nav className="px-4 h-16 flex items-center" aria-label="Student">
           <Link href="/" className="flex items-center gap-2" aria-label="SPURA home">
             <SpuraLogo size="sm" />
@@ -282,7 +282,7 @@ function StudentShell({
           </div>
         )}
         {/* Desktop left sidebar (fixed to viewport so it never scrolls with page content) */}
-        <aside className="hidden md:flex md:fixed md:top-16 md:left-0 md:bottom-0 md:z-40 w-60 shrink-0 flex-col border-r border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319]/95 backdrop-blur-md p-4 gap-1 overflow-y-auto">
+        <aside className="hidden md:flex md:fixed md:top-16 md:left-0 md:bottom-0 md:z-40 w-60 shrink-0 flex-col border-r border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] p-4 gap-1 overflow-y-auto">
           <nav className="flex flex-col gap-1" aria-label="Student">
             {TABS.map((t) => (
               <Link
@@ -352,7 +352,7 @@ function SiteHeader({ user, authChecked }: { user: User | null; authChecked: boo
   }, [mobileMenuOpen]);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-stone-200 dark:border-white/10 bg-white/95 dark:bg-[#080B11]/95 backdrop-blur-md">
+    <header className="sticky top-0 z-50 border-b border-stone-200 dark:border-white/10 bg-white dark:bg-[#080B11]">
       <nav
         className="max-w-6xl mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2"
         aria-label="Main"
@@ -674,19 +674,40 @@ function SiteFooter({ user }: { user: User | null }) {
   );
 }
 
+let cachedUser: User | null = null;
+let cachedAt = 0;
+const AUTH_CACHE_TTL_MS = 60_000;
+
 export default function AppChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<User | null>(null);
-  const [authChecked, setAuthChecked] = useState(false);
+  const [user, setUser] = useState<User | null>(() => cachedUser);
+  const [authChecked, setAuthChecked] = useState(() => cachedAt > 0);
 
   useEffect(() => {
     let cancelled = false;
+    const isAuthBoundary =
+      pathname === '/login' ||
+      pathname === '/register' ||
+      pathname.startsWith('/my/orders') ||
+      pathname.startsWith('/my/settings') ||
+      pathname.startsWith('/admin');
+    const isFresh = cachedAt > 0 && Date.now() - cachedAt < AUTH_CACHE_TTL_MS;
+
+    if (isFresh && !isAuthBoundary) {
+      if (!cachedUser && isAuthRequiredPath(pathname)) {
+        router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+      }
+      return;
+    }
+
     api
       .meOptional()
       .then((res) => {
         if (cancelled) return;
         const nextUser = res.user ?? null;
+        cachedUser = nextUser;
+        cachedAt = Date.now();
         setUser(nextUser);
         setAuthChecked(true);
         if (!nextUser && isAuthRequiredPath(pathname)) {
@@ -695,6 +716,8 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
       })
       .catch(() => {
         if (!cancelled) {
+          cachedUser = null;
+          cachedAt = Date.now();
           setUser(null);
           setAuthChecked(true);
         }

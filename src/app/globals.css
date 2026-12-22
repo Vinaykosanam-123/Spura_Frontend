@@ -192,18 +192,44 @@ html:not(.dark) ::-webkit-scrollbar-thumb {
   -webkit-text-fill-color: transparent;
 }
 
-/* Glowing Amber Button Animation */
-@keyframes pulseGlowAmber {
-  0%, 100% {
-    box-shadow: 0 0 16px rgba(245, 158, 11, 0.35);
-  }
-  50% {
-    box-shadow: 0 0 28px rgba(234, 88, 12, 0.55);
+/* Subtle Ambient Glow Button (GPU-friendly, zero continuous box-shadow repaint) */
+.glow-btn {
+  box-shadow: 0 8px 24px -4px rgba(234, 88, 12, 0.35);
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease;
+}
+
+.glow-btn:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.05);
+}
+
+.glow-btn:active {
+  transform: translateY(0) scale(0.99);
+}
+
+/* Below-the-fold section deferral & layout containment (Modern Web Guidance) */
+.deferred-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 640px;
+}
+
+@supports not (content-visibility: auto) {
+  .deferred-section {
+    contain: layout style paint;
   }
 }
 
-.glow-btn {
-  animation: pulseGlowAmber 3s infinite ease-in-out;
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 html:not(.dark) ::selection {
@@ -229,13 +255,12 @@ html:not(.dark) .editor-highlight-line {
 }
 
 .card-calm-hover {
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease;
 }
 
 .card-calm-hover:hover {
-  transform: translateY(-3px);
+  transform: translateY(-2px);
   border-color: var(--border-strong);
-  box-shadow: var(--shadow-elevated);
 }
 
 .editor-highlight-line {
@@ -248,22 +273,20 @@ html:not(.dark) .editor-highlight-line {
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-card);
-  transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease;
 }
 
 .glass-card:hover {
   transform: translateY(-2px);
   border-color: var(--border-strong);
-  box-shadow: var(--shadow-elevated);
 }
 
-/* Warm Editorial Light Mode Surface & Contrast Adaptations */
+/* Warm Editorial Light Mode Surface (no background-attachment: fixed — avoids full-viewport scroll repaints) */
 html:not(.dark) body {
   background-image:
-    radial-gradient(at 15% 0%, rgba(251, 191, 36, 0.12) 0px, transparent 50%),
-    radial-gradient(at 85% 10%, rgba(234, 88, 12, 0.08) 0px, transparent 45%),
-    radial-gradient(at 50% 100%, rgba(16, 185, 129, 0.06) 0px, transparent 50%);
-  background-attachment: fixed;
+    radial-gradient(at 15% 0%, rgba(251, 191, 36, 0.10) 0px, transparent 50%),
+    radial-gradient(at 85% 10%, rgba(234, 88, 12, 0.06) 0px, transparent 45%);
+  background-repeat: no-repeat;
 }
 
 html:not(.dark) .bg-\[\#090C10\],
@@ -445,6 +468,7 @@ html:not(.dark) .stroke-slate-700 {
   overflow: hidden;
   height: 100%;
   min-width: 300px;
+  contain: layout style paint;
 }
 
 .responsive-coding-pane-right {
@@ -455,6 +479,7 @@ html:not(.dark) .stroke-slate-700 {
   background-color: transparent;
   overflow: hidden;
   min-width: 320px;
+  contain: layout style;
 }
 
 .lc-editor-card {
@@ -466,6 +491,7 @@ html:not(.dark) .stroke-slate-700 {
   border-radius: 10px;
   background-color: var(--bg-surface);
   overflow: hidden;
+  contain: layout style;
 }
 
 .lc-console-card {
@@ -476,6 +502,7 @@ html:not(.dark) .stroke-slate-700 {
   border-radius: 10px;
   background-color: var(--bg-surface);
   overflow: hidden;
+  contain: layout style paint;
 }
 
 .lc-splitter-v {
