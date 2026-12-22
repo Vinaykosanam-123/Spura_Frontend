@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import type { DiagramArray } from "@/lib/trace/diagram-parser";
 
 interface ArrayPointersDiagramProps {
@@ -8,8 +8,6 @@ interface ArrayPointersDiagramProps {
 }
 
 export function ArrayPointersDiagram({ arrays }: ArrayPointersDiagramProps) {
-  const [viewMode, setViewMode] = useState<"boxes" | "bars">("boxes");
-
   if (!arrays || arrays.length === 0) {
     return (
       <div style={{ color: "var(--text-muted)", fontSize: "0.85rem", fontStyle: "italic", padding: "1.5rem 1rem" }}>
@@ -28,14 +26,6 @@ export function ArrayPointersDiagram({ arrays }: ArrayPointersDiagramProps) {
           pointersByIndex.set(p.index, list);
         }
 
-        const maxVal = Math.max(
-          1,
-          ...arr.items.map((it) => {
-            const num = parseFloat(it.value);
-            return isNaN(num) ? 1 : Math.abs(num);
-          })
-        );
-
         return (
           <div key={arr.id} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
             {/* Header */}
@@ -47,39 +37,6 @@ export function ArrayPointersDiagram({ arrays }: ArrayPointersDiagramProps) {
                 <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
                   (len: {arr.items.length})
                 </span>
-              </div>
-
-              <div style={{ display: "flex", gap: "2px", backgroundColor: "var(--bg-code)", padding: "2px", borderRadius: "4px", border: "1px solid var(--border-subtle)" }}>
-                <button
-                  onClick={() => setViewMode("boxes")}
-                  style={{
-                    padding: "2px 8px",
-                    fontSize: "0.7rem",
-                    fontWeight: 600,
-                    borderRadius: "3px",
-                    border: "none",
-                    backgroundColor: viewMode === "boxes" ? "var(--bg-surface)" : "transparent",
-                    color: viewMode === "boxes" ? "var(--text-primary)" : "var(--text-muted)",
-                    cursor: "pointer",
-                  }}
-                >
-                  Grid
-                </button>
-                <button
-                  onClick={() => setViewMode("bars")}
-                  style={{
-                    padding: "2px 8px",
-                    fontSize: "0.7rem",
-                    fontWeight: 600,
-                    borderRadius: "3px",
-                    border: "none",
-                    backgroundColor: viewMode === "bars" ? "var(--bg-surface)" : "transparent",
-                    color: viewMode === "bars" ? "var(--text-primary)" : "var(--text-muted)",
-                    cursor: "pointer",
-                  }}
-                >
-                  Bars
-                </button>
               </div>
             </div>
 
@@ -110,9 +67,8 @@ export function ArrayPointersDiagram({ arrays }: ArrayPointersDiagramProps) {
             )}
 
             {/* GRID BOXES VIEW */}
-            {viewMode === "boxes" && (
-              <div
-                style={{
+            <div
+              style={{
                   display: "flex",
                   alignItems: "flex-end",
                   overflowX: "auto",
@@ -256,75 +212,6 @@ export function ArrayPointersDiagram({ arrays }: ArrayPointersDiagramProps) {
                   })}
                 </div>
               </div>
-            )}
-
-            {/* BARS VIEW */}
-            {viewMode === "bars" && (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "flex-end",
-                  gap: "4px",
-                  overflowX: "auto",
-                  padding: "0.75rem",
-                  backgroundColor: "var(--bg-code)",
-                  borderRadius: "var(--radius-md)",
-                  border: "1px solid var(--border-subtle)",
-                  height: "140px",
-                }}
-              >
-                {arr.items.map((item) => {
-                  const num = parseFloat(item.value);
-                  const validNum = isNaN(num) ? 1 : Math.max(1, Math.abs(num));
-                  const heightPercent = Math.max(15, Math.round((validNum / maxVal) * 100));
-                  const cellPointers = pointersByIndex.get(item.index) || [];
-                  const hasPointers = cellPointers.length > 0;
-
-                  return (
-                    <div
-                      key={item.index}
-                      style={{
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "center",
-                        height: "100%",
-                        justifyContent: "flex-end",
-                        flex: 1,
-                        minWidth: "24px",
-                      }}
-                    >
-                      <span
-                        title={item.value}
-                        style={{
-                          fontSize: "0.6rem",
-                          fontFamily: "monospace",
-                          color: "var(--text-secondary)",
-                          marginBottom: "2px",
-                          maxWidth: "100%",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {item.value}
-                      </span>
-                      <div
-                        style={{
-                          width: "100%",
-                          height: `${heightPercent}%`,
-                          backgroundColor: hasPointers ? cellPointers[0].color : "var(--brand-primary)",
-                          borderRadius: "3px 3px 0 0",
-                          transition: "height 0.2s ease",
-                        }}
-                      />
-                      <span style={{ fontSize: "0.6rem", color: "var(--text-muted)", marginTop: "3px" }}>
-                        {item.index}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
           </div>
         );
       })}
