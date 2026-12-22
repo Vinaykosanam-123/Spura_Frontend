@@ -28,6 +28,7 @@ import { LinkedListDiagram } from "@/components/diagrams/LinkedListDiagram";
 import { ArrayPointersDiagram } from "@/components/diagrams/ArrayPointersDiagram";
 import { BinaryTreeDiagram } from "@/components/diagrams/BinaryTreeDiagram";
 import { StackQueueDiagram } from "@/components/diagrams/StackQueueDiagram";
+import { ExecutionStepInspector } from "@/components/diagrams/ExecutionStepInspector";
 
 function getSampleExpected(prob: Problem): string | undefined {
   return prob.dbSamples?.[0]?.expected ?? prob.examples[0]?.output;
@@ -1893,6 +1894,21 @@ export function CodingWorkspace({
                   </div>
                 ) : (
                   <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
+                    {/* Crystal-clear step header: active line, what changed, scalar variables & HashMap/HashSet */}
+                    {currentStep && (
+                      <ExecutionStepInspector
+                        sourceCode={code}
+                        currentStep={currentStep}
+                        prevStep={
+                          currentStepIndex > 0
+                            ? (traceResult?.steps?.[currentStepIndex - 1] ?? null)
+                            : null
+                        }
+                        stepIndex={currentStepIndex}
+                        totalSteps={totalSteps}
+                      />
+                    )}
+
                     {/* Primary structure for selectedProblem.diagramType first */}
                     {selectedProblem.diagramType === "linked_list" && linkedLists.length > 0 && (
                       <LinkedListDiagram lists={linkedLists} />
@@ -1947,11 +1963,13 @@ export function CodingWorkspace({
                       </div>
                     )}
 
-                    {/* Helpful status when rewound to definition lines before allocation */}
+                    {/* Helpful jump button only when no variables or structures are allocated yet */}
                     {linkedLists.length === 0 &&
                       trees.length === 0 &&
                       stacks.length === 0 &&
-                      arrays.length === 0 && (
+                      arrays.length === 0 &&
+                      (!currentStep ||
+                        (currentStep.stack[currentStep.stack.length - 1]?.vars?.length ?? 0) === 0) && (
                         <div
                           style={{
                             padding: "2rem 1.5rem",
