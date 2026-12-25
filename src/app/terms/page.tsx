@@ -77,8 +77,8 @@ export default function TermsOfServicePage() {
             SPURA provides rigorous engineering and interview preparation; while we train students for top
             product engineering roles, specific job offers depend on individual performance and employer hiring
             decisions. These terms are governed by the laws of India. Questions may be directed to{' '}
-            <a href="mailto:info@spura.io" className="text-amber-600 dark:text-amber-400 underline underline-offset-4">
-              info@spura.io
+            <a href="mailto:noreply@spura.co.in" className="text-amber-600 dark:text-amber-400 underline underline-offset-4">
+              noreply@spura.co.in
             </a>
             .
           </p>

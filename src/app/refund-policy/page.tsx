@@ -39,8 +39,8 @@ export default function RefundPolicyPage() {
           </h2>
           <p>
             Email{' '}
-            <a href="mailto:info@spura.io" className="text-amber-600 dark:text-amber-400 underline underline-offset-4">
-              info@spura.io
+            <a href="mailto:noreply@spura.co.in" className="text-amber-600 dark:text-amber-400 underline underline-offset-4">
+              noreply@spura.co.in
             </a>{' '}
             from your registered SPURA email address with your Order ID or Invoice Number (visible under{' '}
             <Link href="/my/orders" className="text-amber-600 dark:text-amber-400 underline underline-offset-4">

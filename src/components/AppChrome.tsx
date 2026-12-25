@@ -636,8 +636,8 @@ function SiteFooter({ user }: { user: User | null }) {
               <Link href="/refund-policy" className="hover:text-stone-950 dark:hover:text-white">
                 Refund &amp; Cancellation Policy
               </Link>
-              <a href="mailto:info@spura.io" className="text-stone-500 hover:text-stone-900 dark:hover:text-white">
-                info@spura.io
+              <a href="mailto:noreply@spura.co.in" className="text-stone-500 hover:text-stone-900 dark:hover:text-white">
+                noreply@spura.co.in
               </a>
               {isInstructor && (
                 <Link href="/studio" className="text-amber-700 dark:text-amber-400 hover:text-amber-600 dark:hover:text-amber-300 font-semibold">

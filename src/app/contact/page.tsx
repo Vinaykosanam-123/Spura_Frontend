@@ -26,16 +26,16 @@ export default function ContactPage() {
           <p className="text-xs font-semibold uppercase tracking-wider text-amber-600 dark:text-amber-400">
             Email Support
           </p>
-          <h2 className="text-lg font-bold text-stone-900 dark:text-stone-100">info@spura.io</h2>
+          <h2 className="text-lg font-bold text-stone-900 dark:text-stone-100">noreply@spura.co.in</h2>
           <p className="text-sm text-stone-600 dark:text-stone-400">
             Admissions, billing &amp; GST invoices, refund requests, and account inquiries. Typical response
             time: within 24 business hours (Mon–Sat, 10:00 AM – 7:00 PM IST).
           </p>
           <a
-            href="mailto:info@spura.io"
+            href="mailto:noreply@spura.co.in"
             className="mt-3 inline-flex h-9 items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-4 text-xs font-semibold text-stone-950 transition-colors"
           >
-            Email info@spura.io →
+            Email noreply@spura.co.in →
           </a>
         </div>
 

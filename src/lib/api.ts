@@ -248,7 +248,7 @@ export const api = {
 
   // ── User Profile ──
   profile: () => req<{ user: User }>('/api/v1/me'),
-  updateProfile: (data: { fullName?: string; phone?: string | null }) =>
+  updateProfile: (data: { fullName?: string; email?: string; phone?: string | null }) =>
     req<{ user: User }>('/api/v1/me', {
       method: 'PATCH',
       body: JSON.stringify(data),

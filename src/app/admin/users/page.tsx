@@ -200,7 +200,7 @@ export default function AdminUsersPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className={inputCls}
-                  placeholder="priya@spura.io"
+                  placeholder="priya@spura.co.in"
                 />
               </Field>
               <Field label="Password (min 8 chars, upper+lower+digit)" htmlFor="u-pw">

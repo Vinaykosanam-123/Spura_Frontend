@@ -39,7 +39,7 @@ export default function PrivacyPolicyPage() {
           </h2>
           <p>
             All payments are processed securely through PCI-DSS compliant payment gateways including{' '}
-            <strong>PayU India</strong>. SPURA never stores raw credit/debit card numbers, CVV codes, UPI PINs,
+            <strong>Razorpay</strong>. SPURA never stores raw credit/debit card numbers, CVV codes, UPI PINs,
             or net-banking credentials on our servers. We store only transaction reference IDs, order states,
             and GST/tax invoice records required for accounting and student support.
           </p>
@@ -78,8 +78,8 @@ export default function PrivacyPolicyPage() {
               Account Settings
             </Link>
             . For account deletion, data export, or privacy inquiries, email us at{' '}
-            <a href="mailto:info@spura.io" className="text-amber-600 dark:text-amber-400 underline underline-offset-4">
-              info@spura.io
+            <a href="mailto:noreply@spura.co.in" className="text-amber-600 dark:text-amber-400 underline underline-offset-4">
+              noreply@spura.co.in
             </a>
             .
           </p>

@@ -18,12 +18,14 @@ export default function AccountSettingsPage() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [fullName, setFullName] = useState('');
+  const [emailInput, setEmailInput] = useState('');
   const [phone, setPhone] = useState('');
   const [profileMsg, setProfileMsg] = useState('');
   const [profileErr, setProfileErr] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
 
   // Email verification (6-digit OTP)
+  const [verifyCodeRequested, setVerifyCodeRequested] = useState(false);
   const [verifyOtp, setVerifyOtp] = useState('');
   const [verifyMsg, setVerifyMsg] = useState('');
   const [verifyErr, setVerifyErr] = useState('');
@@ -48,6 +50,7 @@ export default function AccountSettingsPage() {
       const { user: fetched } = await api.profile();
       setUser(fetched);
       setFullName(fetched.fullName ?? '');
+      setEmailInput(fetched.email ?? '');
       setPhone(fetched.phone ?? '');
       emitAuthChanged(fetched);
     } catch (e: unknown) {
@@ -83,8 +86,10 @@ export default function AccountSettingsPage() {
     setProfileErr('');
     setSavingProfile(true);
     try {
+      const cleanEmail = emailInput.trim().toLowerCase();
       const { user: updated } = await api.updateProfile({
         fullName: fullName.trim(),
+        ...(cleanEmail && cleanEmail !== user?.email ? { email: cleanEmail } : {}),
         phone: phone.trim() ? phone.trim() : null,
       });
       setUser((prev) => {
@@ -107,6 +112,7 @@ export default function AccountSettingsPage() {
     setSendingVerify(true);
     try {
       const res = await api.requestVerifyEmail(user.email);
+      setVerifyCodeRequested(true);
       setVerifyMsg(res.message || `6-digit verification code sent to ${user.email}.`);
       verifyCooldown.startCooldown(res.cooldownSeconds ?? 30);
       if (res.alreadyVerified) {
@@ -292,6 +298,26 @@ export default function AccountSettingsPage() {
           </div>
           <div>
             <label
+              htmlFor="prof-email"
+              className="block text-xs font-semibold text-stone-600 dark:text-stone-300"
+            >
+              Email address
+            </label>
+            <input
+              id="prof-email"
+              name="email"
+              type="email"
+              spellCheck={false}
+              autoComplete="email"
+              required
+              value={emailInput}
+              onChange={(e) => setEmailInput(e.target.value)}
+              placeholder="noreply@spura.co.in"
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label
               htmlFor="prof-phone"
               className="block text-xs font-semibold text-stone-600 dark:text-stone-300"
             >
@@ -368,7 +394,7 @@ export default function AccountSettingsPage() {
           )}
         </div>
 
-        {!user.emailVerifiedAt && (
+        {!user.emailVerifiedAt && verifyCodeRequested && (
           <form onSubmit={handleConfirmVerify} className="mt-5 space-y-3">
             <SixDigitOtpField
               id="settings-verify-otp"
