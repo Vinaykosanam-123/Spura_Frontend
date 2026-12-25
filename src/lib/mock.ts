@@ -70,8 +70,13 @@ export function mockResponse(path: string, method: string, body?: BodyInit | nul
     if (p.match(/\/me\/lessons\/[^/]+\/progress$/) || p.endsWith('/me/progress') || p.endsWith('/my/progress')) {
       return { progress: { lessonId: 'l1', watchedSeconds: payload.watchedSeconds ?? 600, completedAt: null, updatedAt: iso(0) } };
     }
-    if (p.endsWith('/logout')) return null;
+    if (p.endsWith('/logout') || p.endsWith('/logout-all')) return null;
     if (p.endsWith('/login') || p.endsWith('/register')) return { user };
+    if (p.endsWith('/otp/request')) return { message: 'Mock 6-digit code sent.', expiresInSeconds: 600, cooldownSeconds: 30, isExistingUser: true };
+    if (p.endsWith('/otp/verify')) return { user, isNewUser: false, hasPassword: true };
+    if (p.endsWith('/password/set')) return { message: 'Password saved.', hasPassword: true, revokedSessionsCount: 0 };
+    if (p.endsWith('/verify-email/request') || p.endsWith('/password-reset/request')) return { message: '6-digit code sent.', cooldownSeconds: 30 };
+    if (p.endsWith('/verify-email/confirm') || p.endsWith('/password-reset/confirm')) return { message: 'Confirmed successfully.' };
     if (p.endsWith('/me/feedback') || p.endsWith('/my/feedback')) return { feedback: { id: 'f1', createdAt: iso(0) } };
     if (p.endsWith('/sandbox-complete')) return { outcome: { result: 'processed' } };
     if (p.endsWith('/join')) return { joined: true };

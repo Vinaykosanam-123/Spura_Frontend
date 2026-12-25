@@ -107,35 +107,91 @@ export function normalizeCatalog(data: { courses?: Course[] } | Course[] | null 
   return [];
 }
 
+export const AUTH_CHANGED_EVENT = 'spura:auth-changed';
+
+export function emitAuthChanged(user: User | null | undefined): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<{ user: User | null }>(AUTH_CHANGED_EVENT, {
+      detail: { user: user ?? null },
+    }),
+  );
+}
+
 export const api = {
   // ── Auth & Session Management ──
-  register: (
+  register: async (
     fullNameOrData: string | { fullName: string; email: string; password: string },
     email?: string,
     password?: string,
-  ) =>
-    req<{ user: User }>('/api/v1/auth/register', {
+  ) => {
+    const res = await req<{ user: User }>('/api/v1/auth/register', {
       method: 'POST',
       body: JSON.stringify(
         typeof fullNameOrData === 'string'
           ? { fullName: fullNameOrData, email: email ?? '', password: password ?? '' }
           : fullNameOrData,
       ),
-    }),
-  login: (
+    });
+    emitAuthChanged(res.user);
+    return res;
+  },
+  login: async (
     emailOrData: string | { email: string; password: string },
     password?: string,
-  ) =>
-    req<{ user: User }>('/api/v1/auth/login', {
+  ) => {
+    const res = await req<{ user: User }>('/api/v1/auth/login', {
       method: 'POST',
       body: JSON.stringify(
         typeof emailOrData === 'string'
           ? { email: emailOrData, password: password ?? '' }
           : emailOrData,
       ),
+    });
+    emitAuthChanged(res.user);
+    return res;
+  },
+  requestAccessOtp: (email: string, purpose: 'login' | 'register' = 'login') =>
+    req<{
+      message: string;
+      expiresInSeconds?: number;
+      cooldownSeconds?: number;
+      isExistingUser?: boolean;
+    }>('/api/v1/auth/otp/request', {
+      method: 'POST',
+      body: JSON.stringify({ email, purpose }),
     }),
-  logout: () => req<void>('/api/v1/auth/logout', { method: 'POST' }),
-  logoutAll: () => req<void>('/api/v1/auth/logout-all', { method: 'POST' }),
+  verifyAccessOtp: async (data: {
+    email: string;
+    code: string;
+    fullName?: string;
+    password?: string;
+  }) => {
+    const res = await req<{
+      user: User;
+      isNewUser: boolean;
+      hasPassword: boolean;
+    }>('/api/v1/auth/otp/verify', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    emitAuthChanged(res.user);
+    return res;
+  },
+  logout: async () => {
+    try {
+      await req<void>('/api/v1/auth/logout', { method: 'POST' });
+    } finally {
+      emitAuthChanged(null);
+    }
+  },
+  logoutAll: async () => {
+    try {
+      await req<void>('/api/v1/auth/logout-all', { method: 'POST' });
+    } finally {
+      emitAuthChanged(null);
+    }
+  },
   me: () => req<{ user: User }>('/api/v1/auth/me'),
   /** Session probe for public pages: resolves `{ user: null }` instead of throwing 401. */
   meOptional: () =>
@@ -151,21 +207,35 @@ export const api = {
         body: JSON.stringify(data),
       },
     ),
+  setPassword: (data: { newPassword: string; otpCode?: string }) =>
+    req<{ message: string; hasPassword: boolean; revokedSessionsCount: number }>(
+      '/api/v1/auth/password/set',
+      {
+        method: 'POST',
+        body: JSON.stringify(data),
+      },
+    ),
   requestVerifyEmail: (email: string) =>
-    req<{ message: string }>('/api/v1/auth/verify-email/request', {
-      method: 'POST',
-      body: JSON.stringify({ email }),
-    }),
+    req<{ message: string; cooldownSeconds?: number; alreadyVerified?: boolean }>(
+      '/api/v1/auth/verify-email/request',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      },
+    ),
   confirmVerifyEmail: (data: { email: string; token: string }) =>
     req<{ message: string }>('/api/v1/auth/verify-email/confirm', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
   requestPasswordReset: (email: string) =>
-    req<{ message: string }>('/api/v1/auth/password-reset/request', {
-      method: 'POST',
-      body: JSON.stringify({ email }),
-    }),
+    req<{ message: string; cooldownSeconds?: number }>(
+      '/api/v1/auth/password-reset/request',
+      {
+        method: 'POST',
+        body: JSON.stringify({ email }),
+      },
+    ),
   confirmPasswordReset: (data: {
     email: string;
     token: string;

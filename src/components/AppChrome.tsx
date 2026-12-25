@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import ThemeToggle from '@/components/ThemeToggle';
 import LogoutButton from '@/components/LogoutButton';
 import SpuraLogo from '@/components/SpuraLogo';
-import { api } from '@/lib/api';
+import { api, AUTH_CHANGED_EVENT } from '@/lib/api';
 import type { User } from '@/lib/types';
 
 const STUDENT_PREFIXES = ['/my', '/practice', '/bank', '/contests', '/visualize'];
@@ -683,6 +683,18 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(() => cachedUser);
   const [authChecked, setAuthChecked] = useState(() => cachedAt > 0);
+
+  useEffect(() => {
+    const onAuthChanged = (event: Event) => {
+      const nextUser = (event as CustomEvent<{ user: User | null }>).detail?.user ?? null;
+      cachedUser = nextUser;
+      cachedAt = Date.now();
+      setUser(nextUser);
+      setAuthChecked(true);
+    };
+    window.addEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+    return () => window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;

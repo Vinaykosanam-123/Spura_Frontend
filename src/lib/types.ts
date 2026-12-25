@@ -7,6 +7,7 @@ export interface User {
   phone?: string | null;
   status?: 'active' | 'suspended' | 'deleted' | string;
   emailVerifiedAt?: string | null;
+  hasPassword?: boolean;
   roles: string[];
   createdAt?: string;
   updatedAt?: string;
