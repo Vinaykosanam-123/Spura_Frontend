@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, emitAuthChanged, type ApiError } from '@/lib/api';
 import type { User } from '@/lib/types';
-import { formatDateTime } from '@/lib/format';
 import {
   isStrongPassword,
   PasswordRulesHint,
@@ -23,15 +22,6 @@ export default function AccountSettingsPage() {
   const [profileMsg, setProfileMsg] = useState('');
   const [profileErr, setProfileErr] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
-
-  // Email verification (6-digit OTP)
-  const [verifyCodeRequested, setVerifyCodeRequested] = useState(false);
-  const [verifyOtp, setVerifyOtp] = useState('');
-  const [verifyMsg, setVerifyMsg] = useState('');
-  const [verifyErr, setVerifyErr] = useState('');
-  const [sendingVerify, setSendingVerify] = useState(false);
-  const [confirmingVerify, setConfirmingVerify] = useState(false);
-  const verifyCooldown = useCooldownTimer(0);
 
   // Password management (supports direct bind for OTP accounts, current password, OR 6-digit email OTP)
   const [pwMethod, setPwMethod] = useState<'current' | 'otp'>('current');
@@ -68,6 +58,7 @@ export default function AccountSettingsPage() {
         if (!active) return;
         setUser(fetched);
         setFullName(fetched.fullName ?? '');
+        setEmailInput(fetched.email ?? '');
         setPhone(fetched.phone ?? '');
       })
       .catch((e: unknown) => {
@@ -102,50 +93,6 @@ export default function AccountSettingsPage() {
       setProfileErr(err instanceof Error ? err.message : 'Failed to update profile.');
     } finally {
       setSavingProfile(false);
-    }
-  };
-
-  const handleRequestVerify = async () => {
-    if (!user) return;
-    setVerifyMsg('');
-    setVerifyErr('');
-    setSendingVerify(true);
-    try {
-      const res = await api.requestVerifyEmail(user.email);
-      setVerifyCodeRequested(true);
-      setVerifyMsg(res.message || `6-digit verification code sent to ${user.email}.`);
-      verifyCooldown.startCooldown(res.cooldownSeconds ?? 30);
-      if (res.alreadyVerified) {
-        await load();
-      }
-    } catch (err: unknown) {
-      setVerifyErr(err instanceof Error ? err.message : 'Could not send verification email.');
-    } finally {
-      setSendingVerify(false);
-    }
-  };
-
-  const handleConfirmVerify = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!user || !/^\d{6}$/.test(verifyOtp)) {
-      setVerifyErr('Please enter the 6-digit verification code sent to your email.');
-      return;
-    }
-    setVerifyMsg('');
-    setVerifyErr('');
-    setConfirmingVerify(true);
-    try {
-      const res = await api.confirmVerifyEmail({
-        email: user.email,
-        token: verifyOtp,
-      });
-      setVerifyMsg(res.message || 'Email verified successfully.');
-      setVerifyOtp('');
-      await load();
-    } catch (err: unknown) {
-      setVerifyErr(err instanceof Error ? err.message : 'Verification failed.');
-    } finally {
-      setConfirmingVerify(false);
     }
   };
 
@@ -352,76 +299,6 @@ export default function AccountSettingsPage() {
             {savingProfile ? 'Saving…' : 'Save profile'}
           </button>
         </form>
-      </section>
-
-      {/* Email Verification (6-digit OTP) */}
-      <section className="card-calm rounded-2xl p-6" aria-label="Email verification">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-[17px] font-semibold text-stone-900 dark:text-stone-50">
-                Email verification
-              </h2>
-              {user.emailVerifiedAt ? (
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                  ✓ Verified
-                </span>
-              ) : (
-                <span className="inline-flex items-center rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">
-                  Pending
-                </span>
-              )}
-            </div>
-            <p className="mt-1 text-xs text-stone-500 dark:text-slate-400">
-              {user.emailVerifiedAt
-                ? `Verified on ${formatDateTime(user.emailVerifiedAt)}`
-                : `Send a 6-digit verification code to ${user.email} to confirm your address.`}
-            </p>
-          </div>
-          {!user.emailVerifiedAt && (
-            <button
-              type="button"
-              disabled={sendingVerify || verifyCooldown.secondsLeft > 0}
-              onClick={() => void handleRequestVerify()}
-              className="px-4 py-2 rounded-xl border border-stone-300 dark:border-white/15 text-xs font-semibold text-stone-800 dark:text-stone-100 hover:bg-stone-100 dark:hover:bg-white/5 disabled:opacity-50 transition-colors"
-            >
-              {sendingVerify
-                ? 'Sending…'
-                : verifyCooldown.secondsLeft > 0
-                  ? `Resend code in ${verifyCooldown.secondsLeft}s`
-                  : 'Send 6-digit code'}
-            </button>
-          )}
-        </div>
-
-        {!user.emailVerifiedAt && verifyCodeRequested && (
-          <form onSubmit={handleConfirmVerify} className="mt-5 space-y-3">
-            <SixDigitOtpField
-              id="settings-verify-otp"
-              value={verifyOtp}
-              onChange={setVerifyOtp}
-              hint="Enter the 6-digit verification code sent to your email (or click the 1-click button inside the email)."
-              disabled={confirmingVerify}
-            />
-            <button
-              type="submit"
-              disabled={confirmingVerify || verifyOtp.length !== 6}
-              className="inline-flex h-10 items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-5 text-sm font-semibold text-stone-950 disabled:opacity-50 transition-colors"
-            >
-              {confirmingVerify ? 'Verifying…' : 'Verify email'}
-            </button>
-          </form>
-        )}
-        {verifyErr && (
-          <p className="mt-3 text-xs text-red-600 dark:text-red-400" role="alert">
-            {verifyErr}
-          </p>
-        )}
-        {verifyMsg && (
-          <p className="mt-3 text-xs text-emerald-700 dark:text-emerald-400" role="status">
-            ✓ {verifyMsg}
-          </p>
-        )}
       </section>
 
       {/* Password Setup / Binding & Change Password */}
