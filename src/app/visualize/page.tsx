@@ -16,7 +16,7 @@ export default async function VisualizeHub({
   searchParams: Promise<{ tab?: string }>;
 }) {
   const { tab } = await searchParams;
-  const initialSlug: VisualizerSlug = tab && isVisualizerSlug(tab) ? tab : 'sorting';
+  const initialSlug: VisualizerSlug = tab && isVisualizerSlug(tab) ? tab : 'big-o';
 
   return <VisualizerStudio initialSlug={initialSlug} />;
 }

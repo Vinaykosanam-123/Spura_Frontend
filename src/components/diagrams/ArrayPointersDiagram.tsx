@@ -1,217 +1,181 @@
-"use client";
+'use client';
 
-import React from "react";
-import type { DiagramArray } from "@/lib/trace/diagram-parser";
+import React, { useEffect, useRef } from 'react';
+import type { DiagramArray } from '@/lib/trace/diagram-parser';
+import {
+  IsoScene,
+  type IsoBlockActor,
+  type IsoTone,
+  type IsoTrackActor,
+} from '@/components/iso-engine/IsoPrimitives';
 
 interface ArrayPointersDiagramProps {
   arrays: DiagramArray[];
 }
 
+function inferWindowRange(
+  arr: DiagramArray,
+): { start: number; end: number; label: string } | undefined {
+  if (arr.activeRange) {
+    return {
+      start: arr.activeRange.start,
+      end: arr.activeRange.end,
+      label: `range [${arr.activeRange.start}..${arr.activeRange.end}]`,
+    };
+  }
+  const byName = new Map(arr.pointers.map((p) => [p.name.toLowerCase(), p.index]));
+  const pairs: Array<[string, string]> = [
+    ['left', 'right'],
+    ['l', 'r'],
+    ['low', 'high'],
+    ['lo', 'hi'],
+    ['start', 'end'],
+  ];
+  for (const [a, b] of pairs) {
+    const ia = byName.get(a);
+    const ib = byName.get(b);
+    if (ia !== undefined && ib !== undefined && ia <= ib) {
+      return { start: ia, end: ib, label: `${a}..${b} [${ia}..${ib}]` };
+    }
+  }
+  return undefined;
+}
+
 export function ArrayPointersDiagram({ arrays }: ArrayPointersDiagramProps) {
+  const prevValuesRef = useRef<Record<string, string[]>>({});
+  const snapshotForNextRender: Record<string, string[]> = {};
+
+  useEffect(() => {
+    prevValuesRef.current = snapshotForNextRender;
+  });
+
   if (!arrays || arrays.length === 0) {
     return (
-      <div style={{ color: "var(--text-muted)", fontSize: "0.85rem", fontStyle: "italic", padding: "1.5rem 1rem" }}>
-        No active arrays in scope.
+      <div className="rounded-xl border border-dashed border-stone-300 dark:border-white/10 p-4 text-xs italic text-stone-500 dark:text-slate-400">
+        No active arrays in scope on this step.
       </div>
     );
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem", width: "100%" }}>
+    <div className="flex flex-col gap-4 w-full">
       {arrays.map((arr) => {
-        const pointersByIndex = new Map<number, typeof arr.pointers>();
+        const key = `${arr.name}:${arr.id}`;
+        const prevVals = prevValuesRef.current[key];
+        snapshotForNextRender[key] = arr.items.map((it) => it.value);
+
+        const pointersByIndex = new Map<number, string[]>();
         for (const p of arr.pointers) {
-          const list = pointersByIndex.get(p.index) || [];
-          list.push(p);
+          const list = pointersByIndex.get(p.index) ?? [];
+          if (!list.includes(p.name)) list.push(p.name);
           pointersByIndex.set(p.index, list);
         }
 
+        const windowRange = inferWindowRange(arr);
+
+        // Keep SVG readable even for larger arrays by framing up to 12 items around active pointers
+        const MAX_VISIBLE = 12;
+        let sliceStart = 0;
+        if (arr.items.length > MAX_VISIBLE) {
+          const focusIdx =
+            arr.pointers[0]?.index ?? windowRange?.start ?? 0;
+          sliceStart = Math.max(
+            0,
+            Math.min(arr.items.length - MAX_VISIBLE, focusIdx - Math.floor(MAX_VISIBLE / 2)),
+          );
+        }
+        const visibleItems = arr.items.slice(sliceStart, sliceStart + MAX_VISIBLE);
+
+        const stepX = 1.16;
+        const blocks: IsoBlockActor[] = visibleItems.map((item, localIdx) => {
+          const pNames = pointersByIndex.get(item.index) ?? [];
+          const hasPtr = pNames.length > 0;
+          const isMid = pNames.some((n) => ['mid', 'm', 'pivot'].includes(n.toLowerCase()));
+          const inWindow =
+            !windowRange || (item.index >= windowRange.start && item.index <= windowRange.end);
+
+          const oldVal =
+            prevVals && prevVals.length === arr.items.length ? prevVals[item.index] : undefined;
+          const mutated = oldVal !== undefined && oldVal !== item.value;
+
+          let tone: IsoTone = 'neutral';
+          if (mutated || isMid) tone = 'matched';
+          else if (hasPtr || item.isHighlighted) tone = 'active';
+          else if (!inWindow) tone = 'dimmed';
+          else if (windowRange) tone = 'visited';
+
+          return {
+            id: `${arr.id}-${item.index}`,
+            gx: localIdx * stepX,
+            gy: 0,
+            w: 0.9,
+            d: 0.9,
+            height: 23,
+            lift: hasPtr || mutated ? 13 : inWindow && windowRange ? 5 : 0,
+            tone,
+            label: item.value,
+            subLabel: `[${item.index}]`,
+            pointerLabels: hasPtr ? pNames : undefined,
+            callout: mutated ? `${oldVal} → ${item.value}` : undefined,
+            calloutTone: 'emerald',
+          };
+        });
+
+        const tracks: IsoTrackActor[] = [];
+        if (windowRange) {
+          const visStart = Math.max(0, windowRange.start - sliceStart);
+          const visEnd = Math.min(visibleItems.length - 1, windowRange.end - sliceStart);
+          if (visStart <= visEnd && visEnd >= 0 && visStart < visibleItems.length) {
+            tracks.push({
+              id: `${arr.id}-track`,
+              gx: visStart * stepX - 0.16,
+              gy: -0.18,
+              w: (visEnd - visStart) * stepX + 1.22,
+              d: 1.26,
+              tone: 'accent',
+              label: windowRange.label,
+            });
+          }
+        }
+
         return (
-          <div key={arr.id} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-            {/* Header */}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
-                <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-secondary)" }}>
-                  Array: <strong style={{ color: "var(--text-primary)" }}>{arr.name}</strong>
-                </span>
-                <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                  (len: {arr.items.length})
+          <div key={arr.id} className="space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="font-semibold text-stone-500 dark:text-slate-400">Array</span>
+                <strong className="font-mono font-bold text-stone-900 dark:text-white">
+                  {arr.name}
+                </strong>
+                <span className="text-[11px] text-stone-400 dark:text-slate-500">
+                  (len {arr.items.length}
+                  {arr.items.length > MAX_VISIBLE
+                    ? ` · showing [${sliceStart}..${sliceStart + visibleItems.length - 1}]`
+                    : ''}
+                  )
                 </span>
               </div>
+              {arr.pointers.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                  {arr.pointers.map((p) => (
+                    <span
+                      key={`${p.name}-${p.index}`}
+                      className="inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 font-mono text-[11px] font-bold text-amber-800 dark:text-amber-300"
+                    >
+                      {p.name} = {p.index}
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
-            {/* Pointer Legend Badges */}
-            {arr.pointers.length > 0 && (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem" }}>
-                {arr.pointers.map((p, idx) => (
-                  <span
-                    key={idx}
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      gap: "4px",
-                      fontSize: "0.7rem",
-                      padding: "2px 7px",
-                      borderRadius: "4px",
-                      backgroundColor: `${p.color}18`,
-                      color: p.color,
-                      border: `1px solid ${p.color}40`,
-                      fontWeight: 600,
-                    }}
-                  >
-                    <span>▼ {p.name}</span>
-                    <span style={{ color: "var(--text-secondary)" }}>= {p.index}</span>
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {/* GRID BOXES VIEW */}
-            <div
-              style={{
-                  display: "flex",
-                  alignItems: "flex-end",
-                  overflowX: "auto",
-                  padding: "2.75rem 1rem 1rem",
-                  backgroundColor: "var(--bg-code)",
-                  borderRadius: "var(--radius-md)",
-                  border: "1px solid var(--border-subtle)",
-                  minHeight: "130px",
-                }}
-              >
-                <div style={{ display: "flex", gap: "4px", margin: "0 auto" }}>
-                  {arr.items.map((item) => {
-                    const cellPointers = pointersByIndex.get(item.index) || [];
-                    const hasPointers = cellPointers.length > 0;
-
-                    const isInActiveRange =
-                      arr.activeRange === undefined ||
-                      (item.index >= arr.activeRange.start && item.index <= arr.activeRange.end);
-
-                    const isMid = cellPointers.some((p) =>
-                      ["mid", "m", "pivot"].includes(p.name.toLowerCase())
-                    );
-
-                    return (
-                      <div
-                        key={item.index}
-                        style={{
-                          position: "relative",
-                          display: "flex",
-                          flexDirection: "column",
-                          alignItems: "center",
-                        }}
-                      >
-                        {/* Downward Pointer Arrows Stack */}
-                        {hasPointers && (
-                          <div
-                            style={{
-                              position: "absolute",
-                              top: "-38px",
-                              display: "flex",
-                              flexDirection: "column",
-                              alignItems: "center",
-                              zIndex: 10,
-                            }}
-                          >
-                            <div style={{ display: "flex", gap: "2px" }}>
-                              {cellPointers.map((p, pIdx) => (
-                                <span
-                                  key={pIdx}
-                                  style={{
-                                    backgroundColor: p.color,
-                                    color: "#fff",
-                                    fontSize: "0.65rem",
-                                    fontWeight: 700,
-                                    padding: "1px 5px",
-                                    borderRadius: "3px",
-                                    whiteSpace: "nowrap",
-                                  }}
-                                >
-                                  {p.name}
-                                </span>
-                              ))}
-                            </div>
-                            <span
-                              style={{
-                                color: cellPointers[0].color,
-                                fontSize: "0.8rem",
-                                lineHeight: 0.7,
-                              }}
-                            >
-                              ▼
-                            </span>
-                          </div>
-                        )}
-
-                        {/* Top Index Number */}
-                        <span
-                          style={{
-                            fontSize: "0.65rem",
-                            fontFamily: "monospace",
-                            color: isInActiveRange ? "var(--text-muted)" : "rgba(100, 116, 139, 0.35)",
-                            marginBottom: "3px",
-                          }}
-                        >
-                          {item.index}
-                        </span>
-
-                        {/* Value Box */}
-                        <div
-                          title={item.value}
-                          style={{
-                            minWidth: "42px",
-                            maxWidth: "180px",
-                            height: "42px",
-                            padding: "0 8px",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "center",
-                            borderRadius: "5px",
-                            fontFamily: "monospace",
-                            fontSize: "0.95rem",
-                            fontWeight: 600,
-                            overflow: "hidden",
-                            backgroundColor: isMid
-                              ? "rgba(45, 212, 191, 0.2)"
-                              : hasPointers
-                              ? "rgba(245, 158, 11, 0.2)"
-                              : isInActiveRange
-                              ? "var(--bg-surface)"
-                              : "var(--bg-surface-elevated)",
-                            color: isInActiveRange ? "var(--text-primary)" : "var(--text-muted)",
-                            border: isMid
-                              ? "1.5px solid var(--accent-teal, #2DD4BF)"
-                              : hasPointers
-                              ? "1.5px solid var(--brand-primary)"
-                              : isInActiveRange
-                              ? "1px solid var(--border-strong)"
-                              : "1px dashed var(--border-subtle)",
-                            boxShadow: isMid
-                              ? "0 0 10px rgba(45, 212, 191, 0.25)"
-                              : hasPointers
-                              ? "0 0 10px rgba(245, 158, 11, 0.25)"
-                              : "none",
-                            transition: "all 0.2s ease",
-                          }}
-                        >
-                          <span
-                            style={{
-                              display: "block",
-                              maxWidth: "100%",
-                              overflow: "hidden",
-                              textOverflow: "ellipsis",
-                              whiteSpace: "nowrap",
-                            }}
-                          >
-                            {item.value}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+            <IsoScene
+              compact
+              scene={{
+                blocks,
+                tracks,
+                ariaLabel: `Isometric array ${arr.name}`,
+              }}
+            />
           </div>
         );
       })}

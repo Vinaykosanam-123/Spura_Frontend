@@ -1,7 +1,7 @@
-"use client";
+'use client';
 
-import React from "react";
-import type { HeapObject, TraceStep, TraceValue } from "@/lib/trace/types";
+import React from 'react';
+import type { HeapObject, TraceStep, TraceValue } from '@/lib/trace/types';
 
 interface ExecutionStepInspectorProps {
   sourceCode: string;
@@ -11,28 +11,37 @@ interface ExecutionStepInspectorProps {
   totalSteps: number;
 }
 
-function formatTraceVal(val: TraceValue | undefined, heap: Record<string, HeapObject | null>): string {
-  if (!val) return "null";
-  if (val.t === "p") return val.r;
+function formatTraceVal(
+  val: TraceValue | undefined,
+  heap: Record<string, HeapObject | null>,
+): string {
+  if (!val) return 'null';
+  if (val.t === 'p') return val.r;
   const obj = heap[val.id];
-  if (!obj) return "null";
-  if (obj.kind === "list" || obj.kind === "tuple" || obj.kind === "deque") {
-    const preview = obj.items.slice(0, 8).map((x) => formatTraceVal(x, heap)).join(", ");
-    return `[${preview}${obj.len > 8 ? ", …" : ""}]`;
+  if (!obj) return 'null';
+  if (obj.kind === 'list' || obj.kind === 'tuple' || obj.kind === 'deque') {
+    const preview = obj.items
+      .slice(0, 8)
+      .map((x) => formatTraceVal(x, heap))
+      .join(', ');
+    return `[${preview}${obj.len > 8 ? ', …' : ''}]`;
   }
-  if (obj.kind === "set" || obj.kind === "frozenset") {
-    const preview = obj.items.slice(0, 8).map((x) => formatTraceVal(x, heap)).join(", ");
-    return `{${preview}${obj.len > 8 ? ", …" : ""}}`;
+  if (obj.kind === 'set' || obj.kind === 'frozenset') {
+    const preview = obj.items
+      .slice(0, 8)
+      .map((x) => formatTraceVal(x, heap))
+      .join(', ');
+    return `{${preview}${obj.len > 8 ? ', …' : ''}}`;
   }
-  if (obj.kind === "dict") {
+  if (obj.kind === 'dict') {
     const preview = obj.entries
       .slice(0, 6)
       .map(([k, v]) => `${formatTraceVal(k, heap)}: ${formatTraceVal(v, heap)}`)
-      .join(", ");
-    return `{${preview}${obj.len > 6 ? ", …" : ""}}`;
+      .join(', ');
+    return `{${preview}${obj.len > 6 ? ', …' : ''}}`;
   }
-  if (obj.kind === "object") {
-    const valField = obj.fields.find(([f]) => f === "val" || f === "value" || f === "data");
+  if (obj.kind === 'object') {
+    const valField = obj.fields.find(([f]) => f === 'val' || f === 'value' || f === 'data');
     if (valField) {
       return `${obj.cls}(${formatTraceVal(valField[1], heap)})`;
     }
@@ -83,17 +92,17 @@ function extractInspectorData(currentStep: TraceStep, prevStep: TraceStep | null
   const changes: string[] = [];
 
   for (const [name, val] of curVars) {
-    if (name.startsWith("__") || name === "self" || name === "this") continue;
+    if (name.startsWith('__') || name === 'self' || name === 'this') continue;
     const prevVal = prevVarMap.get(name);
     const curStr = formatTraceVal(val, curHeap);
     const prevStr = prevVal !== undefined ? formatTraceVal(prevVal, prevHeap) : null;
 
-    if (val.t === "p") {
+    if (val.t === 'p') {
       const isNew = prevVal === undefined;
       const changed = !isNew && prevStr !== curStr;
       scalars.push({ name, value: curStr, prevValue: prevStr, changed, isNew });
       if (isNew && prevStep !== null) {
-        changes.push(`${name} = ${curStr}`);
+        changes.push(`${name} ← ${curStr}`);
       } else if (changed) {
         changes.push(`${name}: ${prevStr} → ${curStr}`);
       }
@@ -103,16 +112,16 @@ function extractInspectorData(currentStep: TraceStep, prevStep: TraceStep | null
     const obj = curHeap[val.id];
     if (!obj) {
       const isNew = prevVal === undefined;
-      const changed = !isNew && prevStr !== "null";
-      scalars.push({ name, value: "null", prevValue: prevStr, changed, isNew });
+      const changed = !isNew && prevStr !== 'null';
+      scalars.push({ name, value: 'null', prevValue: prevStr, changed, isNew });
       if (changed) changes.push(`${name}: ${prevStr} → null`);
       continue;
     }
 
-    if (obj.kind === "dict") {
-      const prevObj = prevVal && prevVal.t === "r" ? prevHeap[prevVal.id] : null;
+    if (obj.kind === 'dict') {
+      const prevObj = prevVal && prevVal.t === 'r' ? prevHeap[prevVal.id] : null;
       const prevMap = new Map<string, string>();
-      if (prevObj && prevObj.kind === "dict") {
+      if (prevObj && prevObj.kind === 'dict') {
         for (const [pk, pv] of prevObj.entries) {
           prevMap.set(formatTraceVal(pk, prevHeap), formatTraceVal(pv, prevHeap));
         }
@@ -135,10 +144,10 @@ function extractInspectorData(currentStep: TraceStep, prevStep: TraceStep | null
       continue;
     }
 
-    if (obj.kind === "set" || obj.kind === "frozenset") {
-      const prevObj = prevVal && prevVal.t === "r" ? prevHeap[prevVal.id] : null;
+    if (obj.kind === 'set' || obj.kind === 'frozenset') {
+      const prevObj = prevVal && prevVal.t === 'r' ? prevHeap[prevVal.id] : null;
       const prevSet = new Set<string>();
-      if (prevObj && (prevObj.kind === "set" || prevObj.kind === "frozenset")) {
+      if (prevObj && (prevObj.kind === 'set' || prevObj.kind === 'frozenset')) {
         for (const item of prevObj.items) {
           prevSet.add(formatTraceVal(item, prevHeap));
         }
@@ -153,18 +162,17 @@ function extractInspectorData(currentStep: TraceStep, prevStep: TraceStep | null
       continue;
     }
 
-    // Track changes on arrays / objects for narration
     if (prevStep !== null && prevStr !== null && prevStr !== curStr) {
-      if (obj.kind === "object") {
+      if (obj.kind === 'object') {
         changes.push(`${name} → ${curStr}`);
-      } else if (obj.kind === "list" || obj.kind === "deque") {
+      } else if (obj.kind === 'list' || obj.kind === 'deque') {
         changes.push(`${name} updated (${obj.len} items)`);
       }
     }
   }
 
   return {
-    fnName: curFrame?.name ?? "main",
+    fnName: curFrame?.name ?? 'main',
     scalars,
     maps,
     sets,
@@ -179,282 +187,218 @@ export function ExecutionStepInspector({
   stepIndex,
   totalSteps,
 }: ExecutionStepInspectorProps) {
-  const codeLines = sourceCode.split("\n");
-  const activeLineText = (codeLines[currentStep.line - 1] ?? "").trim();
+  const codeLines = sourceCode.split('\n');
+  const activeLn = Math.max(1, Math.min(codeLines.length, currentStep.line));
+  const activeLineText = (codeLines[activeLn - 1] ?? '').trim();
+
+  // 5-line focus-dimmed context window around the currently executing line
+  const winStart = Math.max(1, activeLn - 2);
+  const winEnd = Math.min(codeLines.length, activeLn + 2);
+  const contextLines: Array<{ ln: number; text: string; active: boolean }> = [];
+  for (let l = winStart; l <= winEnd; l++) {
+    contextLines.push({
+      ln: l,
+      text: codeLines[l - 1] ?? '',
+      active: l === activeLn,
+    });
+  }
+
   const { fnName, scalars, maps, sets, changes } = extractInspectorData(currentStep, prevStep);
 
+  const phaseBadge =
+    stepIndex === 0
+      ? 'SETUP'
+      : /\breturn\b/.test(activeLineText)
+        ? 'RETURN'
+        : changes.length > 0
+          ? 'OPERATION'
+          : /\b(if|while|for)\b/.test(activeLineText)
+            ? 'COMPARE'
+            : 'STEP';
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "0.9rem" }}>
-      {/* 1. Active Line + Plain-English What Changed Banner */}
-      <div
-        style={{
-          borderRadius: "10px",
-          border: "1px solid var(--border-strong)",
-          backgroundColor: "var(--bg-surface-elevated)",
-          overflow: "hidden",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            flexWrap: "wrap",
-            gap: "0.4rem",
-            padding: "0.45rem 0.75rem",
-            backgroundColor: "rgba(245, 158, 11, 0.12)",
-            borderBottom: "1px solid var(--border-subtle)",
-            fontSize: "0.73rem",
-          }}
-        >
-          <span style={{ fontWeight: 700, color: "var(--brand-primary)" }}>
-            Step {stepIndex + 1} / {totalSteps} · {fnName}() · Line {currentStep.line}
-          </span>
-          <span style={{ color: "var(--text-muted)", fontWeight: 600 }}>
-            {changes.length > 0 ? "State updated" : stepIndex === 0 ? "Initial state" : "Evaluating"}
+    <div className="flex flex-col gap-3">
+      {/* 1. Editorial Narrative + Focus-Dimmed Synced Code Window */}
+      <div className="overflow-hidden rounded-2xl border border-stone-200/90 dark:border-white/10 bg-white dark:bg-[#0D1117] shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200/80 dark:border-white/10 px-3.5 py-2.5">
+          <div className="flex items-center gap-2 text-xs">
+            <span className="font-mono font-extrabold text-stone-900 dark:text-white">
+              STEP {stepIndex + 1} / {totalSteps}
+            </span>
+            <span className="text-stone-400">·</span>
+            <span className="font-mono text-amber-700 dark:text-amber-300 font-semibold">
+              {fnName}() : L{activeLn}
+            </span>
+          </div>
+          <span className="rounded-md bg-amber-500/15 border border-amber-500/30 px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+            {phaseBadge}
           </span>
         </div>
 
-        {activeLineText && (
-          <div
-            style={{
-              padding: "0.55rem 0.75rem",
-              backgroundColor: "var(--bg-code)",
-              fontFamily: "var(--font-mono), ui-monospace, monospace",
-              fontSize: "0.78rem",
-              color: "var(--text-primary)",
-              overflowX: "auto",
-              whiteSpace: "pre",
-              borderBottom: changes.length > 0 ? "1px solid var(--border-subtle)" : "none",
-            }}
-          >
-            <span style={{ color: "var(--brand-primary)", fontWeight: 700, marginRight: "0.55rem" }}>▶</span>
-            {activeLineText}
-          </div>
-        )}
+        {/* Focus-Dimmed 5-Line Synced Code Context */}
+        <pre className="overflow-x-auto bg-[#171615] dark:bg-[#080B10] px-2 py-2.5 font-mono text-[11.5px] leading-[1.6] text-stone-100">
+          <code>
+            {contextLines.map((row) => (
+              <span
+                key={row.ln}
+                className={`flex items-baseline gap-2.5 rounded px-2 py-0.5 transition-opacity ${
+                  row.active
+                    ? 'border-l-[3px] border-amber-400 bg-amber-500/15 text-amber-50 opacity-100 font-semibold'
+                    : 'border-l-[3px] border-transparent text-stone-300 opacity-35'
+                }`}
+              >
+                <span className="w-5 shrink-0 select-none text-right text-[10.5px] text-stone-500">
+                  {row.ln}
+                </span>
+                <span className="whitespace-pre">{row.text || ' '}</span>
+              </span>
+            ))}
+          </code>
+        </pre>
 
-        <div
-          style={{
-            padding: "0.5rem 0.75rem",
-            fontSize: "0.78rem",
-            color: "var(--text-secondary)",
-            display: "flex",
-            flexWrap: "wrap",
-            alignItems: "center",
-            gap: "0.4rem",
-          }}
-        >
+        {/* Plain-English What Changed Bar */}
+        <div className="border-t border-stone-200/80 dark:border-white/10 bg-[#FAF9F5] dark:bg-[#0A0E15] px-3.5 py-2.5 text-xs flex flex-wrap items-center gap-1.5">
           {changes.length > 0 ? (
             <>
-              <span style={{ fontWeight: 700, color: "var(--accent-emerald)" }}>Changed:</span>
-              {changes.slice(0, 5).map((ch, idx) => (
+              <span className="font-extrabold uppercase tracking-wider text-[10.5px] text-emerald-700 dark:text-emerald-400 mr-1">
+                Updated:
+              </span>
+              {changes.slice(0, 6).map((ch, idx) => (
                 <span
                   key={idx}
-                  style={{
-                    fontFamily: "var(--font-mono), ui-monospace, monospace",
-                    fontSize: "0.73rem",
-                    padding: "2px 7px",
-                    borderRadius: "6px",
-                    backgroundColor: "rgba(16, 185, 129, 0.14)",
-                    border: "1px solid rgba(16, 185, 129, 0.3)",
-                    color: "var(--accent-emerald)",
-                    fontWeight: 600,
-                  }}
+                  className="rounded-md bg-emerald-500/15 border border-emerald-500/30 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-800 dark:text-emerald-300"
                 >
                   {ch}
                 </span>
               ))}
             </>
           ) : (
-            <span style={{ color: "var(--text-muted)" }}>
+            <span className="text-stone-500 dark:text-slate-400">
               {stepIndex === 0
-                ? "Starting execution — press ▶ Play or Next (▶) below to watch each variable & data structure update."
-                : "Checking condition / advancing loop on this line."}
+                ? 'Initial frame ready — step forward (▶) to watch the isometric blocks lift and mutate.'
+                : 'Evaluating branch / loop condition on highlighted line.'}
             </span>
           )}
         </div>
       </div>
 
-      {/* 2. Live Scalar Variables Grid */}
+      {/* 2. Live State & Scalar Variables Card */}
       {scalars.length > 0 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-          <span
-            style={{
-              fontSize: "0.72rem",
-              fontWeight: 700,
-              textTransform: "uppercase",
-              letterSpacing: "0.05em",
-              color: "var(--text-muted)",
-            }}
-          >
-            Variables in Scope
-          </span>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
+        <div className="rounded-2xl border border-stone-200/90 dark:border-white/10 bg-white dark:bg-[#0D1117] p-3.5">
+          <div className="mb-2 text-[10.5px] font-extrabold uppercase tracking-wider text-stone-500 dark:text-slate-400">
+            Work &amp; Variables in Scope
+          </div>
+          <div className="flex flex-wrap gap-1.5">
             {scalars.map((sc) => (
               <div
                 key={sc.name}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: "0.45rem",
-                  padding: "0.35rem 0.65rem",
-                  borderRadius: "8px",
-                  backgroundColor: sc.changed
-                    ? "rgba(245, 158, 11, 0.14)"
+                className={`inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1 font-mono text-xs border transition-colors ${
+                  sc.changed
+                    ? 'bg-amber-500/15 border-amber-500/40 text-stone-950 dark:text-amber-200'
                     : sc.isNew && prevStep !== null
-                      ? "rgba(16, 185, 129, 0.12)"
-                      : "var(--bg-code)",
-                  border: sc.changed
-                    ? "1.5px solid var(--brand-primary)"
-                    : sc.isNew && prevStep !== null
-                      ? "1.5px solid var(--accent-emerald)"
-                      : "1px solid var(--border-subtle)",
-                  fontFamily: "var(--font-mono), ui-monospace, monospace",
-                  fontSize: "0.78rem",
-                }}
+                      ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-900 dark:text-emerald-200'
+                      : 'bg-stone-50 dark:bg-[#080B10] border-stone-200 dark:border-white/10 text-stone-700 dark:text-slate-300'
+                }`}
               >
-                <span style={{ color: "var(--text-secondary)", fontWeight: 600 }}>{sc.name}</span>
-                <span style={{ color: "var(--text-muted)" }}>=</span>
+                <span className="font-semibold opacity-80">{sc.name}</span>
+                <span className="opacity-45">=</span>
                 {sc.changed && sc.prevValue !== null && (
-                  <span style={{ color: "var(--text-muted)", textDecoration: "line-through", fontSize: "0.72rem" }}>
-                    {sc.prevValue}
-                  </span>
+                  <span className="line-through opacity-45 text-[11px]">{sc.prevValue}</span>
                 )}
-                <span
-                  style={{
-                    fontWeight: 700,
-                    color: sc.changed
-                      ? "var(--brand-primary)"
-                      : sc.isNew && prevStep !== null
-                        ? "var(--accent-emerald)"
-                        : "var(--text-primary)",
-                  }}
-                >
-                  {sc.value}
-                </span>
+                <span className="font-extrabold">{sc.value}</span>
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {/* 3. Live HashMap / Map Visual Table */}
+      {/* 3. Live HashMap Visual Buckets */}
       {maps.map((m) => (
-        <div key={m.name} style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-secondary)" }}>
-              HashMap: <strong style={{ color: "var(--text-primary)" }}>{m.name}</strong>
+        <div
+          key={m.name}
+          className="rounded-2xl border border-stone-200/90 dark:border-white/10 bg-white dark:bg-[#0D1117] p-3.5 space-y-2"
+        >
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-stone-500 dark:text-slate-400">
+              HashMap:{' '}
+              <strong className="font-mono font-bold text-stone-900 dark:text-white">
+                {m.name}
+              </strong>
             </span>
-            <span style={{ fontSize: "0.73rem", color: "var(--text-muted)" }}>
-              {m.totalLen} {m.totalLen === 1 ? "entry" : "entries"}
+            <span className="text-[11px] text-stone-400 dark:text-slate-500">
+              {m.totalLen} {m.totalLen === 1 ? 'entry' : 'entries'}
             </span>
           </div>
-          <div
-            style={{
-              padding: "0.65rem",
-              borderRadius: "var(--radius-md)",
-              backgroundColor: "var(--bg-code)",
-              border: "1px solid var(--border-subtle)",
-            }}
-          >
-            {m.entries.length === 0 ? (
-              <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontStyle: "italic", textAlign: "center", padding: "0.35rem" }}>
-                {"{ }"} (Empty Map)
-              </div>
-            ) : (
-              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
-                {m.entries.map((e, idx) => (
-                  <div
-                    key={`${e.key}-${idx}`}
-                    style={{
-                      display: "inline-flex",
-                      alignItems: "center",
-                      borderRadius: "7px",
-                      overflow: "hidden",
-                      border: e.isNew
-                        ? "1.5px solid var(--accent-emerald)"
+          {m.entries.length === 0 ? (
+            <div className="rounded-xl bg-stone-50 dark:bg-[#080B10] p-2.5 text-center text-xs italic text-stone-400 dark:text-slate-500">
+              {'{ }'} (Empty Map)
+            </div>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {m.entries.map((e, idx) => (
+                <div
+                  key={`${e.key}-${idx}`}
+                  className={`inline-flex items-center overflow-hidden rounded-xl font-mono text-xs border ${
+                    e.isNew
+                      ? 'border-emerald-500/50 bg-emerald-500/10'
+                      : e.changed
+                        ? 'border-amber-500/50 bg-amber-500/10'
+                        : 'border-stone-200 dark:border-white/10 bg-stone-50 dark:bg-[#080B10]'
+                  }`}
+                >
+                  <span className="px-2.5 py-1 font-bold bg-stone-200/60 dark:bg-white/[0.06] text-stone-800 dark:text-slate-200">
+                    {e.key}
+                  </span>
+                  <span className="px-1.5 text-stone-400">→</span>
+                  <span
+                    className={`px-2.5 py-1 font-extrabold ${
+                      e.isNew
+                        ? 'text-emerald-700 dark:text-emerald-300'
                         : e.changed
-                          ? "1.5px solid var(--brand-primary)"
-                          : "1px solid var(--border-strong)",
-                      fontFamily: "var(--font-mono), ui-monospace, monospace",
-                      fontSize: "0.78rem",
-                    }}
+                          ? 'text-amber-700 dark:text-amber-300'
+                          : 'text-stone-900 dark:text-white'
+                    }`}
                   >
-                    <span
-                      style={{
-                        padding: "4px 8px",
-                        backgroundColor: e.isNew
-                          ? "rgba(16, 185, 129, 0.16)"
-                          : "var(--bg-surface-elevated)",
-                        color: "var(--text-secondary)",
-                        fontWeight: 700,
-                      }}
-                    >
-                      {e.key}
-                    </span>
-                    <span style={{ padding: "4px 5px", color: "var(--text-muted)", backgroundColor: "var(--bg-surface)" }}>
-                      →
-                    </span>
-                    <span
-                      style={{
-                        padding: "4px 8px",
-                        backgroundColor: "var(--bg-surface)",
-                        color: e.isNew
-                          ? "var(--accent-emerald)"
-                          : e.changed
-                            ? "var(--brand-primary)"
-                            : "var(--text-primary)",
-                        fontWeight: 700,
-                      }}
-                    >
-                      {e.value}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
+                    {e.value}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       ))}
 
       {/* 4. Live HashSet Visual Chips */}
       {sets.map((s) => (
-        <div key={s.name} style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-            <span style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-secondary)" }}>
-              HashSet: <strong style={{ color: "var(--text-primary)" }}>{s.name}</strong>
+        <div
+          key={s.name}
+          className="rounded-2xl border border-stone-200/90 dark:border-white/10 bg-white dark:bg-[#0D1117] p-3.5 space-y-2"
+        >
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-semibold text-stone-500 dark:text-slate-400">
+              HashSet:{' '}
+              <strong className="font-mono font-bold text-stone-900 dark:text-white">
+                {s.name}
+              </strong>
             </span>
-            <span style={{ fontSize: "0.73rem", color: "var(--text-muted)" }}>{s.totalLen} items</span>
+            <span className="text-[11px] text-stone-400 dark:text-slate-500">
+              {s.totalLen} items
+            </span>
           </div>
-          <div
-            style={{
-              padding: "0.65rem",
-              borderRadius: "var(--radius-md)",
-              backgroundColor: "var(--bg-code)",
-              border: "1px solid var(--border-subtle)",
-              display: "flex",
-              flexWrap: "wrap",
-              gap: "0.4rem",
-            }}
-          >
+          <div className="flex flex-wrap gap-1.5">
             {s.items.length === 0 ? (
-              <span style={{ fontSize: "0.78rem", color: "var(--text-muted)", fontStyle: "italic" }}>
-                {"{ }"} (Empty Set)
+              <span className="text-xs italic text-stone-400 dark:text-slate-500">
+                {'{ }'} (Empty Set)
               </span>
             ) : (
               s.items.map((it, idx) => (
                 <span
                   key={`${it.value}-${idx}`}
-                  style={{
-                    padding: "3px 9px",
-                    borderRadius: "999px",
-                    fontFamily: "var(--font-mono), ui-monospace, monospace",
-                    fontSize: "0.78rem",
-                    fontWeight: 700,
-                    backgroundColor: it.isNew ? "rgba(16, 185, 129, 0.16)" : "var(--bg-surface)",
-                    border: it.isNew ? "1.5px solid var(--accent-emerald)" : "1px solid var(--border-strong)",
-                    color: it.isNew ? "var(--accent-emerald)" : "var(--text-primary)",
-                  }}
+                  className={`rounded-full px-2.5 py-0.5 font-mono text-xs font-bold border ${
+                    it.isNew
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-800 dark:text-emerald-300'
+                      : 'bg-stone-50 dark:bg-[#080B10] border-stone-200 dark:border-white/10 text-stone-800 dark:text-slate-200'
+                  }`}
                 >
                   {it.value}
                 </span>

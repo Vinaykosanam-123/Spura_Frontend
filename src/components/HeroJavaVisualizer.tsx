@@ -1,7 +1,9 @@
 "use client";
 
-import { memo, useEffect, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { IsoScene } from "@/components/iso-engine/IsoPrimitives";
+import { buildArrayIsoScene } from "@/lib/visualizers/scene-builders";
 
 const DEMO_STEPS = [
   {
@@ -118,6 +120,36 @@ function HeroJavaVisualizerInner() {
   }, [demoAutoPlay, isVisible]);
 
   const currentDemo = DEMO_STEPS[demoStep - 1];
+
+  const heroScene = useMemo(() => {
+    const dimmed: number[] = [];
+    for (let i = 0; i < DEMO_ARRAY.length; i++) {
+      if (i < currentDemo.leftIdx || i > currentDemo.rightIdx) dimmed.push(i);
+    }
+    return buildArrayIsoScene({
+      values: [...DEMO_ARRAY],
+      lifted: [currentDemo.leftIdx, currentDemo.rightIdx],
+      matched: currentDemo.matched ? [currentDemo.leftIdx, currentDemo.rightIdx] : undefined,
+      dimmed,
+      pointers: {
+        [currentDemo.leftIdx]: ["left"],
+        [currentDemo.rightIdx]: ["right"],
+      },
+      windowRange: {
+        start: currentDemo.leftIdx,
+        end: currentDemo.rightIdx,
+        label: currentDemo.matched
+          ? `match [${currentDemo.leftIdx}, ${currentDemo.rightIdx}]`
+          : `window [${currentDemo.leftIdx}..${currentDemo.rightIdx}]`,
+        tone: currentDemo.matched ? "emerald" : "accent",
+      },
+      floatingCallout: {
+        index: (currentDemo.leftIdx + currentDemo.rightIdx) / 2,
+        text: `${currentDemo.sum} (${currentDemo.comparison})`,
+        tone: currentDemo.matched ? "emerald" : "accent",
+      },
+    });
+  }, [currentDemo]);
 
   return (
     <div
@@ -287,7 +319,8 @@ function HeroJavaVisualizerInner() {
                       ? "rgba(16, 185, 129, 0.16)"
                       : "rgba(245, 158, 11, 0.16)"
                     : "transparent",
-                  transition: "background-color 0.2s ease, border-color 0.2s ease",
+                  opacity: isActive ? 1 : 0.36,
+                  transition: "background-color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease",
                 }}
               >
                 <span
@@ -361,101 +394,8 @@ function HeroJavaVisualizerInner() {
               </div>
             </div>
 
-            <div
-              style={{
-                padding: "1.25rem 0.85rem 1rem",
-                borderRadius: "12px",
-                backgroundColor: "var(--bg-code)",
-                border: "1px solid var(--border-subtle)",
-                marginBottom: "1.1rem",
-              }}
-            >
-              <div style={{ display: "flex", gap: "10px" }}>
-                {DEMO_ARRAY.map((val, idx) => {
-                  const isLeft = idx === currentDemo.leftIdx;
-                  const isRight = idx === currentDemo.rightIdx;
-                  const isInWindow = idx >= currentDemo.leftIdx && idx <= currentDemo.rightIdx;
-                  const isMatched = currentDemo.matched && (isLeft || isRight);
-
-                  return (
-                    <div
-                      key={idx}
-                      style={{
-                        flex: 1,
-                        display: "flex",
-                        flexDirection: "column",
-                        alignItems: "center",
-                        opacity: isInWindow ? 1 : 0.42,
-                        transform: isLeft || isRight ? "translateY(-4px)" : "translateY(0)",
-                        transition: "transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease",
-                      }}
-                    >
-                      <div style={{ height: "26px", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                        {isLeft && (
-                          <span style={{ fontSize: "0.68rem", fontWeight: 800, padding: "2px 7px", borderRadius: "6px", backgroundColor: isMatched ? "var(--accent-emerald)" : "var(--accent-cyan)", color: "#FFFFFF" }}>
-                            L ↓
-                          </span>
-                        )}
-                        {isRight && (
-                          <span style={{ fontSize: "0.68rem", fontWeight: 800, padding: "2px 7px", borderRadius: "6px", backgroundColor: isMatched ? "var(--accent-emerald)" : "var(--accent-rose)", color: "#FFFFFF" }}>
-                            R ↓
-                          </span>
-                        )}
-                      </div>
-
-                      <div
-                        style={{
-                          width: "100%",
-                          height: "58px",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
-                          fontSize: "1.15rem",
-                          fontWeight: 800,
-                          borderRadius: "10px",
-                          backgroundColor: isMatched
-                            ? "rgba(16, 185, 129, 0.2)"
-                            : isLeft
-                            ? "rgba(2, 132, 199, 0.14)"
-                            : isRight
-                            ? "rgba(225, 29, 72, 0.14)"
-                            : "var(--bg-surface)",
-                          border: `2px solid ${
-                            isMatched
-                              ? "var(--accent-emerald)"
-                              : isLeft
-                              ? "var(--accent-cyan)"
-                              : isRight
-                              ? "var(--accent-rose)"
-                              : "var(--border-subtle)"
-                          }`,
-                          color: isMatched
-                            ? "var(--accent-emerald)"
-                            : isLeft
-                            ? "var(--accent-cyan)"
-                            : isRight
-                            ? "var(--accent-rose)"
-                            : "var(--text-primary)",
-                          transition: "background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease",
-                        }}
-                      >
-                        {val}
-                      </div>
-
-                      <div
-                        style={{
-                          fontSize: "0.7rem",
-                          fontWeight: isLeft || isRight ? 700 : 500,
-                          color: isLeft ? "var(--accent-cyan)" : isRight ? "var(--accent-rose)" : "var(--text-muted)",
-                          marginTop: "5px",
-                        }}
-                      >
-                        nums[{idx}]
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+            <div style={{ marginBottom: "1rem" }}>
+              <IsoScene compact scene={heroScene} />
             </div>
 
             <div
@@ -510,7 +450,7 @@ function HeroJavaVisualizerInner() {
                   fontSize: "0.82rem",
                 }}
               >
-                11 DSA Visualizers
+                14-Chapter Visual Lab
               </Link>
               <Link
                 href="/coding?problem=two-sum&tab=diagram"

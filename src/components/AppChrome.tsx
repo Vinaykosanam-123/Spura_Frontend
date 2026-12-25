@@ -123,7 +123,7 @@ function StudentShell({
               href="/visualize"
               className="px-3 py-1.5 rounded-lg text-stone-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 hover:bg-stone-100 dark:hover:bg-white/5 transition-colors"
             >
-              11 Visualizers
+              Visual Lab (14 Ch)
             </Link>
             <Link
               href="/bank"
@@ -488,7 +488,7 @@ function SiteHeader({ user, authChecked }: { user: User | null; authChecked: boo
               onClick={() => setMobileMenuOpen(false)}
               className="px-3.5 py-2.5 rounded-xl text-sm font-medium text-stone-700 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-white/5"
             >
-              11 Interactive Visualizers
+              14-Chapter Visual DSA Lab
             </Link>
             <Link
               href="/bank"

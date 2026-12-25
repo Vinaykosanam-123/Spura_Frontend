@@ -1,7 +1,13 @@
-"use client";
+'use client';
 
-import React from "react";
-import type { DiagramTree, DiagramTreeNode } from "@/lib/trace/diagram-parser";
+import React from 'react';
+import type { DiagramTree, DiagramTreeNode } from '@/lib/trace/diagram-parser';
+import {
+  IsoScene,
+  type IsoBlockActor,
+  type IsoEdgeActor,
+  type IsoPadActor,
+} from '@/components/iso-engine/IsoPrimitives';
 
 interface BinaryTreeDiagramProps {
   trees: DiagramTree[];
@@ -10,140 +16,151 @@ interface BinaryTreeDiagramProps {
 export function BinaryTreeDiagram({ trees }: BinaryTreeDiagramProps) {
   if (!trees || trees.length === 0) {
     return (
-      <div style={{ color: "var(--text-muted)", fontSize: "0.85rem", fontStyle: "italic", padding: "1.5rem 1rem" }}>
+      <div className="rounded-xl border border-dashed border-stone-300 dark:border-white/10 p-4 text-xs italic text-stone-500 dark:text-slate-400">
         No binary tree structures active in memory.
       </div>
     );
   }
 
-  const layoutTree = (rootId: string, nodes: Record<string, DiagramTreeNode>) => {
-    const positioned: Record<string, { x: number; y: number; node: DiagramTreeNode }> = {};
-    const lines: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
+  const buildIsoTreeActors = (rootId: string, nodes: Record<string, DiagramTreeNode>) => {
+    const coords = new Map<string, { gx: number; gy: number; node: DiagramTreeNode }>();
+    const rawEdges: Array<{ from: string; to: string; active: boolean }> = [];
+    const visited = new Set<string>();
+    let inorderRank = 0;
 
-    const assignCoords = (nodeId: string, x: number, y: number, spread: number) => {
-      const node = nodes[nodeId];
-      if (!node) return;
-
-      positioned[nodeId] = { x, y, node };
-
+    const walk = (id: string | null, depth: number) => {
+      if (!id || !nodes[id] || visited.has(id) || depth > 8) return;
+      visited.add(id);
+      const node = nodes[id];
       if (node.leftId && nodes[node.leftId]) {
-        const lx = x - spread;
-        const ly = y + 60;
-        lines.push({ x1: x, y1: y, x2: lx, y2: ly });
-        assignCoords(node.leftId, lx, ly, Math.max(26, spread * 0.55));
+        walk(node.leftId, depth + 1);
       }
+      const gx = inorderRank * 1.15;
+      const gy = depth * 1.75;
+      inorderRank += 1;
+      coords.set(id, { gx, gy, node });
 
       if (node.rightId && nodes[node.rightId]) {
-        const rx = x + spread;
-        const ry = y + 60;
-        lines.push({ x1: x, y1: y, x2: rx, y2: ry });
-        assignCoords(node.rightId, rx, ry, Math.max(26, spread * 0.55));
+        walk(node.rightId, depth + 1);
       }
     };
 
-    assignCoords(rootId, 220, 36, 90);
-    return { positioned, lines };
+    walk(rootId, 0);
+
+    const blocks: IsoBlockActor[] = [];
+    const edges: IsoEdgeActor[] = [];
+    const pads: IsoPadActor[] = [];
+
+    for (const [id, { gx, gy, node }] of coords.entries()) {
+      const hasPointers = node.pointers.length > 0;
+      blocks.push({
+        id,
+        gx,
+        gy,
+        w: 0.9,
+        d: 0.9,
+        height: 23,
+        lift: hasPointers ? 13 : 0,
+        tone: hasPointers ? 'active' : 'neutral',
+        label: String(node.val),
+        pointerLabels: hasPointers ? node.pointers : undefined,
+      });
+
+      if (node.leftId && coords.has(node.leftId)) {
+        const child = coords.get(node.leftId)!;
+        const active = hasPointers || child.node.pointers.length > 0;
+        rawEdges.push({ from: id, to: node.leftId, active });
+        edges.push({
+          id: `e-${id}-L`,
+          from: { gx: gx + 0.45, gy: gy + 0.45, gz: 4 },
+          to: { gx: child.gx + 0.45, gy: child.gy + 0.45, gz: 4 },
+          state: active ? 'active' : 'neutral',
+        });
+      } else if (hasPointers && !node.leftId) {
+        const padId = `null-L-${id}`;
+        const padGx = gx - 0.75;
+        const padGy = gy + 1.45;
+        pads.push({
+          id: padId,
+          gx: padGx,
+          gy: padGy,
+          w: 0.72,
+          d: 0.72,
+          tone: 'neutral',
+          dashed: true,
+          label: 'null',
+        });
+        edges.push({
+          id: `e-${id}-nullL`,
+          from: { gx: gx + 0.45, gy: gy + 0.45, gz: 3 },
+          to: { gx: padGx + 0.36, gy: padGy + 0.36, gz: 1 },
+          state: 'dashed',
+        });
+      }
+
+      if (node.rightId && coords.has(node.rightId)) {
+        const child = coords.get(node.rightId)!;
+        const active = hasPointers || child.node.pointers.length > 0;
+        rawEdges.push({ from: id, to: node.rightId, active });
+        edges.push({
+          id: `e-${id}-R`,
+          from: { gx: gx + 0.45, gy: gy + 0.45, gz: 4 },
+          to: { gx: child.gx + 0.45, gy: child.gy + 0.45, gz: 4 },
+          state: active ? 'active' : 'neutral',
+        });
+      } else if (hasPointers && !node.rightId) {
+        const padId = `null-R-${id}`;
+        const padGx = gx + 0.85;
+        const padGy = gy + 1.45;
+        pads.push({
+          id: padId,
+          gx: padGx,
+          gy: padGy,
+          w: 0.72,
+          d: 0.72,
+          tone: 'accent',
+          dashed: true,
+          label: 'null',
+        });
+        edges.push({
+          id: `e-${id}-nullR`,
+          from: { gx: gx + 0.45, gy: gy + 0.45, gz: 3 },
+          to: { gx: padGx + 0.36, gy: padGy + 0.36, gz: 1 },
+          state: 'dashed',
+        });
+      }
+    }
+
+    return { blocks, edges, pads, nodeCount: blocks.length };
   };
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1.5rem", width: "100%" }}>
-      {trees.map((tree, tIdx) => {
-        const { positioned, lines } = layoutTree(tree.rootId, tree.nodes);
-        const nodeCount = Object.keys(tree.nodes).length;
-        const maxY = Object.values(positioned).reduce((m, p) => Math.max(m, p.y), 160);
-        const svgHeight = Math.max(220, maxY + 45);
-
+    <div className="flex flex-col gap-4 w-full">
+      {trees.map((tree, idx) => {
+        const { blocks, edges, pads, nodeCount } = buildIsoTreeActors(tree.rootId, tree.nodes);
         return (
-          <div key={tIdx} style={{ display: "flex", flexDirection: "column", gap: "0.75rem" }}>
-            <div style={{ fontSize: "0.8rem", fontWeight: 600, color: "var(--text-secondary)", display: "flex", justifyContent: "space-between" }}>
-              <span>Binary Tree: <strong style={{ color: "var(--text-primary)" }}>{tree.name}</strong></span>
-              <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{nodeCount} nodes</span>
+          <div key={`${tree.name}-${idx}`} className="space-y-1.5">
+            <div className="flex items-center justify-between px-0.5 text-xs">
+              <span className="text-stone-500 dark:text-slate-400 font-semibold">
+                Binary Tree:{' '}
+                <strong className="font-mono font-bold text-stone-900 dark:text-white">
+                  {tree.name}
+                </strong>
+              </span>
+              <span className="text-[11px] text-stone-400 dark:text-slate-500">
+                {nodeCount} {nodeCount === 1 ? 'node' : 'nodes'}
+              </span>
             </div>
 
-            <div
-              style={{
-                backgroundColor: "var(--bg-code)",
-                borderRadius: "var(--radius-md)",
-                border: "1px solid var(--border-subtle)",
-                overflowX: "auto",
-                padding: "0.75rem",
-                display: "flex",
-                justifyContent: "center",
+            <IsoScene
+              compact
+              scene={{
+                blocks,
+                edges,
+                pads,
+                ariaLabel: `Isometric binary tree ${tree.name}`,
               }}
-            >
-              <svg
-                width="440"
-                height={svgHeight}
-                viewBox={`0 0 440 ${svgHeight}`}
-                className="w-full max-w-[440px] h-auto"
-                style={{ overflow: "visible" }}
-              >
-                {lines.map((l, lIdx) => (
-                  <line
-                    key={lIdx}
-                    x1={l.x1}
-                    y1={l.y1}
-                    x2={l.x2}
-                    y2={l.y2}
-                    stroke="var(--border-strong)"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
-                ))}
-
-                {Object.values(positioned).map(({ x, y, node }) => {
-                  const hasPointers = node.pointers.length > 0;
-                  return (
-                    <g key={node.id} transform={`translate(${x}, ${y})`}>
-                      {hasPointers && (
-                        <circle r="22" fill="rgba(245, 158, 11, 0.2)" stroke="#F59E0B" strokeWidth="1.5" />
-                      )}
-
-                      <circle
-                        r="18"
-                        fill={hasPointers ? "#D97706" : "var(--bg-surface)"}
-                        stroke={hasPointers ? "#FBBF24" : "var(--border-strong)"}
-                        strokeWidth="1.5"
-                      />
-
-                      <text
-                        textAnchor="middle"
-                        dy="4"
-                        fill={hasPointers ? "#FFFFFF" : "var(--text-primary)"}
-                        fontSize="12"
-                        fontFamily="monospace"
-                        fontWeight="600"
-                      >
-                        {node.val}
-                      </text>
-
-                      {hasPointers && (
-                        <g transform="translate(0, -25)">
-                          <rect
-                            x="-24"
-                            y="-12"
-                            width="48"
-                            height="14"
-                            rx="3"
-                            fill="#F59E0B"
-                          />
-                          <text
-                            textAnchor="middle"
-                            dy="-2"
-                            fill="#090C10"
-                            fontSize="8"
-                            fontWeight="700"
-                            fontFamily="sans-serif"
-                          >
-                            {node.pointers[0]}
-                          </text>
-                        </g>
-                      )}
-                    </g>
-                  );
-                })}
-              </svg>
-            </div>
+            />
           </div>
         );
       })}
