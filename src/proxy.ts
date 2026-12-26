@@ -14,16 +14,27 @@ export async function proxy(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   const fullPath = `${pathname}${search}`;
   const isAuthPage = pathname === '/login' || pathname === '/register';
-  const isPublicPreview = pathname === '/bank' || pathname === '/contests';
+  const isPublicRoute =
+    pathname.startsWith('/auth/') ||
+    pathname === '/contact' ||
+    pathname === '/privacy' ||
+    pathname === '/refund-policy' ||
+    pathname === '/terms';
   const isPrivilegedRoute = pathname.startsWith('/admin') || pathname.startsWith('/studio');
   const session = req.cookies.get(SESSION_COOKIE)?.value;
 
+  if (isPublicRoute) {
+    return NextResponse.next();
+  }
+
   if (!session) {
-    if (isAuthPage || isPublicPreview) {
+    if (isAuthPage) {
       return NextResponse.next();
     }
     const loginUrl = new URL('/login', req.url);
-    loginUrl.searchParams.set('next', fullPath);
+    if (fullPath && fullPath !== '/') {
+      loginUrl.searchParams.set('next', fullPath);
+    }
     return NextResponse.redirect(loginUrl);
   }
 
@@ -42,13 +53,15 @@ export async function proxy(req: NextRequest) {
     });
 
     if (meRes.status === 401 || meRes.status === 403) {
-      if (isAuthPage || isPublicPreview) {
+      if (isAuthPage) {
         const res = NextResponse.next();
         res.cookies.delete(SESSION_COOKIE);
         return res;
       }
       const loginUrl = new URL('/login', req.url);
-      loginUrl.searchParams.set('next', fullPath);
+      if (fullPath && fullPath !== '/') {
+        loginUrl.searchParams.set('next', fullPath);
+      }
       const res = NextResponse.redirect(loginUrl);
       res.cookies.delete(SESSION_COOKIE);
       return res;
@@ -125,13 +138,6 @@ export async function proxy(req: NextRequest) {
 
 export const config = {
   matcher: [
-    '/login',
-    '/register',
-    '/my/:path*',
-    '/practice/:path*',
-    '/bank/:path*',
-    '/contests/:path*',
-    '/admin/:path*',
-    '/studio/:path*',
+    '/((?!api|_next/static|_next/image|favicon\\.ico|icon\\.png|apple-icon\\.png|robots\\.txt|sitemap\\.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|css|js|map|woff2?)$).*)',
   ],
 };

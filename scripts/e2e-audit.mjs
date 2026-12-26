@@ -68,14 +68,6 @@ async function run() {
   // SUITE 1: Public Routes, Brand & Policy Hygiene
   // -------------------------------------------------------------------------
   const publicRoutes = [
-    "/",
-    "/courses",
-    "/visualize",
-    "/visualize/binary-search-trees",
-    "/visualize/sliding-window",
-    "/coding",
-    "/bank",
-    "/contests",
     "/login",
     "/register",
     "/auth/reset-password",
@@ -108,7 +100,7 @@ async function run() {
   // SUITE 2: Security Headers, Auth Protection & Anti-Hacker Checks
   // -------------------------------------------------------------------------
   await check("2. Security", "Response strips X-Powered-By and sets core security headers", async () => {
-    const { res } = await fetchUrl("/");
+    const { res } = await fetchUrl("/login");
     assert.equal(res.headers.get("x-powered-by"), null, "X-Powered-By should be stripped");
     const missing = [];
     for (const h of ["x-content-type-options", "x-frame-options", "referrer-policy", "permissions-policy"]) {
@@ -120,14 +112,14 @@ async function run() {
     return "All core security headers present";
   });
 
-  await check("2. Security", "Protected routes (/my, /admin, /studio) redirect unauthenticated users to /login", async () => {
-    for (const p of ["/my", "/admin", "/studio"]) {
+  await check("2. Security", "App routes (/, /courses, /visualize, /coding, /my, /admin, /studio) redirect unauthenticated users to /login", async () => {
+    for (const p of ["/", "/courses", "/visualize", "/coding", "/my", "/admin", "/studio"]) {
       const { res } = await fetchUrl(p);
       assert.ok(res.status === 307 || res.status === 302, `${p} expected redirect, got ${res.status}`);
       const loc = res.headers.get("location") || "";
       assert.ok(loc.includes("/login"), `${p} redirected to unexpected target: ${loc}`);
     }
-    return "307 -> /login enforced on /my, /admin, /studio";
+    return "307 -> /login enforced across all gated app routes";
   });
 
   await check("2. Security", "Protected API endpoints reject unauthenticated callers with 401", async () => {
@@ -172,12 +164,15 @@ async function run() {
   // -------------------------------------------------------------------------
   // SUITE 3: Pagination Edge Cases
   // -------------------------------------------------------------------------
-  await check("3. Pagination", "/bank handles normal, negative, and huge page numbers without 500", async () => {
+  await check("3. Pagination", "/bank handles normal, negative, and huge page numbers cleanly (307 to /login when signed out)", async () => {
     for (const q of ["?page=1", "?page=-5", "?page=999999", "?page=abc"]) {
       const { res } = await fetchUrl(`/bank${q}`);
-      assert.equal(res.status, 200, `/bank${q} returned HTTP ${res.status}`);
+      assert.ok(
+        res.status === 307 || res.status === 302 || res.status === 200,
+        `/bank${q} returned unexpected HTTP ${res.status}`
+      );
     }
-    return "All 4 pagination edge cases returned 200";
+    return "All 4 pagination edge cases handled without 500";
   });
 
   await check("3. Pagination", "Public catalog API (/api/v1/catalog/courses) returns valid JSON", async () => {
