@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, emitAuthChanged, type ApiError } from '@/lib/api';
 import SpuraLogo from '@/components/SpuraLogo';
+import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import {
   EMAIL_RE,
   getSafeNextDestination,
@@ -190,6 +191,13 @@ function RegisterForm() {
             checkout (₹2,399/- or ₹750/-).
           </div>
         )}
+
+        {/* 1-Click Sign up with Google (auto-shown when GOOGLE_CLIENT_ID is configured) */}
+        <GoogleSignInButton
+          mode="signup"
+          onSuccess={completeSignupRedirect}
+          onError={(msg) => setErr(msg)}
+        />
 
         {/* Segmented signup mode: Instant OTP vs Password */}
         <div

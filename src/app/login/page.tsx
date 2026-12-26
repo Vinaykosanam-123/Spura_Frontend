@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { api, emitAuthChanged, type ApiError } from '@/lib/api';
 import SpuraLogo from '@/components/SpuraLogo';
+import { GoogleSignInButton } from '@/components/GoogleSignInButton';
 import {
   EMAIL_RE,
   getSafeNextDestination,
@@ -204,6 +205,13 @@ function LoginForm() {
             Razorpay checkout (₹2,399/- or ₹750/-).
           </div>
         )}
+
+        {/* 1-Click Continue with Google (auto-shown when GOOGLE_CLIENT_ID is configured) */}
+        <GoogleSignInButton
+          mode="signin"
+          onSuccess={completeSignInRedirect}
+          onError={(msg) => setErr(msg)}
+        />
 
         {/* Clean segmented auth method switcher */}
         <div

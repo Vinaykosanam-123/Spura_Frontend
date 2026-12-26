@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import ThemeToggle from '@/components/ThemeToggle';
 import LogoutButton from '@/components/LogoutButton';
 import SpuraLogo from '@/components/SpuraLogo';
+import { GoogleOneTap } from '@/components/GoogleOneTap';
 import { api, AUTH_CHANGED_EVENT } from '@/lib/api';
 import type { User } from '@/lib/types';
 
@@ -757,6 +758,7 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
   }
   return (
     <>
+      <GoogleOneTap enabled={authChecked && !user} />
       <SiteHeader user={user} authChecked={authChecked} />
       <div className="flex-1 flex flex-col">{children}</div>
       {!fullScreenIde &&

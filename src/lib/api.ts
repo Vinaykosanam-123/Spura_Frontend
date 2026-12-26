@@ -178,6 +178,22 @@ export const api = {
     emitAuthChanged(res.user);
     return res;
   },
+  authProviders: () =>
+    req<{
+      googleEnabled: boolean;
+      googleClientId: string | null;
+    }>('/api/v1/auth/providers'),
+  loginWithGoogle: async (credential: string) => {
+    const res = await req<{
+      user: User;
+      isNewUser: boolean;
+    }>('/api/v1/auth/google', {
+      method: 'POST',
+      body: JSON.stringify({ credential }),
+    });
+    emitAuthChanged(res.user);
+    return res;
+  },
   logout: async () => {
     try {
       await req<void>('/api/v1/auth/logout', { method: 'POST' });
