@@ -756,6 +756,13 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
       </StudentShell>
     );
   }
+  const isAuthScreen =
+    pathname === '/login' || pathname === '/register' || pathname.startsWith('/auth/');
+
+  if (isAuthScreen) {
+    return <div className="min-h-screen flex flex-col">{children}</div>;
+  }
+
   return (
     <>
       <GoogleOneTap enabled={authChecked && !user} />

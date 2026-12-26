@@ -118,7 +118,6 @@ export function GoogleSignInButton({
       }
       if (cancelled || !window.google?.accounts?.id || !buttonContainerRef.current) return;
 
-      const isDark = document.documentElement.classList.contains('dark');
       window.google.accounts.id.initialize({
         client_id: clientId,
         context: mode,
@@ -143,13 +142,13 @@ export function GoogleSignInButton({
       });
 
       buttonContainerRef.current.innerHTML = '';
-      const containerWidth = Math.min(380, Math.max(260, buttonContainerRef.current.clientWidth || 360));
+      const containerWidth = Math.min(360, Math.max(260, buttonContainerRef.current.clientWidth || 340));
       window.google.accounts.id.renderButton(buttonContainerRef.current, {
         type: 'standard',
-        theme: isDark ? 'filled_black' : 'outline',
+        theme: 'outline',
         size: 'large',
         text: mode === 'signup' ? 'signup_with' : 'continue_with',
-        shape: 'rectangular',
+        shape: 'pill',
         width: containerWidth,
         logo_alignment: 'center',
       });
@@ -167,7 +166,11 @@ export function GoogleSignInButton({
       <div
         className={`relative flex justify-center transition-opacity ${busy ? 'opacity-60 pointer-events-none' : ''}`}
       >
-        <div ref={buttonContainerRef} className="w-full flex justify-center min-h-[44px]" />
+        <div
+          ref={buttonContainerRef}
+          style={{ colorScheme: 'light' }}
+          className="inline-flex justify-center overflow-hidden rounded-full min-h-[42px]"
+        />
       </div>
       {busy && (
         <p className="mt-2 text-center text-xs font-medium text-amber-600 dark:text-amber-400">

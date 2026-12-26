@@ -91,7 +91,7 @@ export async function proxy(req: NextRequest) {
 
     if (isAuthPage) {
       const nextParam = req.nextUrl.searchParams.get('next');
-      let targetUrl = new URL('/my', req.url);
+      let targetUrl = new URL('/', req.url);
       if (
         nextParam &&
         nextParam.startsWith('/') &&

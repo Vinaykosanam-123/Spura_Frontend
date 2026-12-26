@@ -61,7 +61,7 @@ function RegisterForm() {
     }
     emitAuthChanged(verified.user);
     setVerifiedMsg(`Welcome ${verified.user.fullName}! Your account is ready — redirecting…`);
-    router.push(getSafeNextDestination('/my'));
+    router.push(getSafeNextDestination('/'));
     router.refresh();
   };
 

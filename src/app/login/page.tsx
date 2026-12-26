@@ -68,7 +68,7 @@ function LoginForm() {
         ? 'Instructor'
         : 'Student';
     setVerifiedMsg(`Signed in as ${verified.user.fullName} (${roleLabel}) — redirecting…`);
-    router.push(getSafeNextDestination('/my'));
+    router.push(getSafeNextDestination('/'));
     router.refresh();
   };
 
