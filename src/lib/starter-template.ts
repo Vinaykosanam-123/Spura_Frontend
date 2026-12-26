@@ -371,26 +371,30 @@ function buildJavaLeetCodeStarter(method: string, specs: ParamSpec[], ret: Retur
       ? "List<String>"
       : "String";
 
-  const javaDefaultArg = (k: ParamSpec["kind"]) =>
-    k === "int_list"
-      ? "new int[]{1, 2, 3, 4}"
-      : k === "int"
-      ? "0"
-      : k === "int_matrix"
-      ? "new int[][]{{1, 2}, {3, 4}}"
-      : k === "str_list"
-      ? 'Arrays.asList("a", "b")'
-      : '""';
-
   const params = specs.map((s) => `${javaType(s.kind)} ${s.name}`).join(", ");
   const retType = javaReturnType(ret);
   const bodyReturn = `        // Write your solution here\n        return ${javaDefaultReturn(ret)};\n`;
 
-  const argDecls = specs
-    .map((s) => `        ${javaType(s.kind)} ${s.name} = ${javaDefaultArg(s.kind)};`)
-    .join("\n");
-  const callArgs = specs.map((s) => s.name).join(", ");
+  const needsParseInts = specs.some((s) => s.kind === "int_list" || s.kind === "int_matrix");
+  const needsParseMatrix = specs.some((s) => s.kind === "int_matrix");
+  const needsParseStrings = specs.some((s) => s.kind === "str_list");
 
+  const readLines = specs.map((s) => {
+    switch (s.kind) {
+      case "int_list":
+        return `        int[] ${s.name} = parseInts(nextNonEmpty(sc));`;
+      case "int":
+        return `        int ${s.name} = parseIntVal(nextNonEmpty(sc));`;
+      case "int_matrix":
+        return `        int[][] ${s.name} = parseMatrix(sc);`;
+      case "str_list":
+        return `        List<String> ${s.name} = parseStrings(nextNonEmpty(sc));`;
+      default:
+        return `        String ${s.name} = unquote(nextNonEmpty(sc));`;
+    }
+  });
+
+  const callArgs = specs.map((s) => s.name).join(", ");
   let callBlock: string;
   if (ret === "int_list") {
     callBlock = `        System.out.println(Arrays.toString(${method}(${callArgs})));\n`;
@@ -400,6 +404,69 @@ function buildJavaLeetCodeStarter(method: string, specs: ParamSpec[], ret: Retur
     callBlock = `        System.out.println(${method}(${callArgs}));\n`;
   }
 
+  const helpers: string[] = [];
+  if (specs.length > 0) {
+    helpers.push(
+      `    static String nextNonEmpty(Scanner sc) {\n` +
+      `        while (sc.hasNextLine()) {\n` +
+      `            String line = sc.nextLine().trim();\n` +
+      `            if (!line.isEmpty()) return line;\n` +
+      `        }\n` +
+      `        return "";\n` +
+      `    }`
+    );
+  }
+  if (specs.some((s) => s.kind === "int")) {
+    helpers.push(
+      `    static int parseIntVal(String s) {\n` +
+      `        String clean = s.replaceAll("[^0-9\\\\-]", "").trim();\n` +
+      `        return clean.isEmpty() ? 0 : Integer.parseInt(clean);\n` +
+      `    }`
+    );
+  }
+  if (needsParseInts) {
+    helpers.push(
+      `    static int[] parseInts(String s) {\n` +
+      `        String clean = s.replaceAll("[\\\\[\\\\],]", " ").trim();\n` +
+      `        if (clean.isEmpty()) return new int[0];\n` +
+      `        String[] parts = clean.split("\\\\s+");\n` +
+      `        int[] arr = new int[parts.length];\n` +
+      `        for (int i = 0; i < parts.length; i++) arr[i] = Integer.parseInt(parts[i]);\n` +
+      `        return arr;\n` +
+      `    }`
+    );
+  }
+  if (needsParseMatrix) {
+    helpers.push(
+      `    static int[][] parseMatrix(Scanner sc) {\n` +
+      `        List<int[]> rows = new ArrayList<>();\n` +
+      `        while (sc.hasNextLine()) {\n` +
+      `            String line = sc.nextLine().trim();\n` +
+      `            if (!line.isEmpty()) rows.add(parseInts(line));\n` +
+      `        }\n` +
+      `        return rows.toArray(new int[0][]);\n` +
+      `    }`
+    );
+  }
+  if (needsParseStrings) {
+    helpers.push(
+      `    static List<String> parseStrings(String s) {\n` +
+      `        String clean = s.replaceAll("[\\\\[\\\\]\\"'\\\\s,]+", " ").trim();\n` +
+      `        return clean.isEmpty() ? new ArrayList<>() : Arrays.asList(clean.split("\\\\s+"));\n` +
+      `    }`
+    );
+  }
+  if (specs.some((s) => s.kind === "str")) {
+    helpers.push(
+      `    static String unquote(String s) {\n` +
+      `        if (s.length() >= 2 && ((s.startsWith("\\"") && s.endsWith("\\"")) || (s.startsWith("'") && s.endsWith("'")))) {\n` +
+      `            return s.substring(1, s.length() - 1);\n` +
+      `        }\n` +
+      `        return s;\n` +
+      `    }`
+    );
+  }
+
   return (
     `import java.util.*;\n\n` +
     `public class Main {\n` +
@@ -407,9 +474,11 @@ function buildJavaLeetCodeStarter(method: string, specs: ParamSpec[], ret: Retur
     bodyReturn +
     `    }\n\n` +
     `    public static void main(String[] args) {\n` +
-    (argDecls ? `${argDecls}\n` : "") +
+    (specs.length > 0 ? `        Scanner sc = new Scanner(System.in);\n` : "") +
+    (readLines.length > 0 ? `${readLines.join("\n")}\n` : "") +
     callBlock +
     `    }\n` +
+    (helpers.length > 0 ? `\n${helpers.join("\n\n")}\n` : "") +
     `}\n`
   );
 }
