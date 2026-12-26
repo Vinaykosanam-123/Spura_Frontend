@@ -908,7 +908,7 @@ export const LESSONS_PART_2: VisualLesson[] = [
         scene: buildArrayIsoScene({
           values: [3, 1, 2, 0, 4],
           heights: [36, 12, 24, 4, 48],
-          waterHeights: [0, 24, 12, 32, 0],
+          waterHeights: [0, 24, 12, 36, 0],
           matched: [0, 4],
           floatingCallout: { index: 2, text: '2 + 1 + 3 = 6 water units ✓', tone: 'emerald', gz: 56 },
           caption: 'Translucent water blocks fill every valley up to min(lMax, rMax) = 3',

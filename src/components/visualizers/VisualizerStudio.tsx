@@ -170,12 +170,23 @@ export default function VisualizerStudio({
     if (!q) return VISUAL_CHAPTERS;
     return VISUAL_CHAPTERS.map((ch) => ({
       ...ch,
-      lessons: ch.lessons.filter(
-        (l) =>
-          l.title.toLowerCase().includes(q) ||
-          l.chapterTitle.toLowerCase().includes(q) ||
-          l.tagline.toLowerCase().includes(q),
-      ),
+      lessons: ch.lessons.filter((l) => {
+        const haystack = [
+          l.title,
+          l.chapterTitle,
+          l.tagline,
+          l.slug,
+          ...(l.legacyAliases ?? []),
+        ]
+          .join(' ')
+          .toLowerCase();
+        // Match direct substring or acronym initials (e.g. "bst" -> "Binary Search Trees", "mst" -> "Minimum Spanning Trees")
+        const initials = l.title
+          .split(/\s+/)
+          .map((w) => w[0]?.toLowerCase() ?? '')
+          .join('');
+        return haystack.includes(q) || initials.includes(q);
+      }),
     })).filter((ch) => ch.lessons.length > 0);
   }, [searchQuery]);
 
@@ -203,6 +214,20 @@ export default function VisualizerStudio({
         aria-label="Visual DSA Curriculum"
         className="flex-1 overflow-y-auto p-2.5 space-y-1.5 max-h-[620px]"
       >
+        {filteredChapters.length === 0 && (
+          <div className="px-3 py-8 text-center">
+            <p className="text-xs font-medium text-stone-500 dark:text-slate-400">
+              No lessons match &ldquo;{searchQuery.trim()}&rdquo;
+            </p>
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="mt-2.5 inline-flex items-center rounded-lg border border-stone-300 dark:border-white/15 px-3 py-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400 hover:bg-stone-100 dark:hover:bg-white/5"
+            >
+              Clear search
+            </button>
+          </div>
+        )}
         {filteredChapters.map((ch) => {
           const isOpen = Boolean(searchQuery.trim()) || Boolean(openChapters[ch.chapterNo]);
           const hasActive = ch.lessons.some((l) => l.slug === lesson.slug);
@@ -521,7 +546,7 @@ export default function VisualizerStudio({
                 type="button"
                 disabled={safeStepIdx === 0}
                 onClick={() => goToStep(safeStepIdx - 1)}
-                className="h-10 px-3.5 rounded-xl border border-stone-300 dark:border-white/15 bg-stone-50 dark:bg-[#121722] text-xs font-bold text-stone-800 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-white/10 disabled:opacity-40 transition-colors"
+                className="h-10 px-3.5 shrink-0 whitespace-nowrap rounded-xl border border-stone-300 dark:border-white/15 bg-stone-50 dark:bg-[#121722] text-xs font-bold text-stone-800 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-white/10 disabled:opacity-40 transition-colors"
               >
                 ← Back
               </button>

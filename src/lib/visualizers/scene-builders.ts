@@ -125,7 +125,7 @@ export function buildArrayIsoScene(opts: {
         height: wh,
         lift: h,
         tone: 'water',
-        label: `+${wh / 12}`,
+        label: `+${Math.max(1, Math.round(wh / 12))}`,
       });
     }
   });

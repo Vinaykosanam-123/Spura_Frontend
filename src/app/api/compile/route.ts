@@ -210,8 +210,9 @@ function runProcess(
 
 export async function POST(req: Request) {
   const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+    req.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() ||
     req.headers.get("x-real-ip")?.trim() ||
+    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
     "local";
 
   if (!checkRateLimit(ip)) {
@@ -399,11 +400,11 @@ export async function POST(req: Request) {
       });
     }
     return NextResponse.json({ stdout: execRes.stdout, error: null });
-  } catch (err: unknown) {
+  } catch {
     return NextResponse.json(
       {
         stdout: "",
-        error: { message: err instanceof Error ? err.message : "Compiler execution error" },
+        error: { message: "Compiler execution error. Please try again." },
       },
       { status: 500 }
     );

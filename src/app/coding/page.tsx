@@ -835,7 +835,12 @@ export function CodingWorkspace({
     const startTime = performance.now();
 
     try {
-      const res = await executeAndTrace(lang, source, traceStdin, { trace: true });
+      const executableSource = wrapWithLeetCodeDriver(source, lang, {
+        title: selectedProblem.title,
+        sampleStdin: traceStdin,
+        sampleExpected: activeTc.expected ?? null,
+      });
+      const res = await executeAndTrace(lang, executableSource, traceStdin, { trace: true });
       const elapsed = Math.round(performance.now() - startTime);
       const runtime = typeof res.runtimeMs === "number" ? res.runtimeMs : elapsed;
       setExecutionTimeMs(runtime);
@@ -929,7 +934,12 @@ export function CodingWorkspace({
       for (let i = 0; i < activeCases.length; i++) {
         const tc = activeCases[i];
         const t0 = performance.now();
-        const res = await executeAndTrace(language, code, tc.stdin, { trace: false });
+        const executableCode = wrapWithLeetCodeDriver(code, language, {
+          title: selectedProblem.title,
+          sampleStdin: tc.stdin,
+          sampleExpected: tc.expected ?? null,
+        });
+        const res = await executeAndTrace(language, executableCode, tc.stdin, { trace: false });
         const elapsed = Math.round(performance.now() - t0);
         const runtimeMs = typeof res.runtimeMs === "number" ? res.runtimeMs : elapsed;
         totalMs += runtimeMs;

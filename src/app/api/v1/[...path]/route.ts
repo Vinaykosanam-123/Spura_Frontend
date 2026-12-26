@@ -12,6 +12,7 @@ const FORWARDED_REQ_HEADERS = [
   "origin",
   "referer",
   "user-agent",
+  "x-razorpay-signature",
   "x-webhook-event-id",
   "x-webhook-signature",
 ] as const;
@@ -39,9 +40,36 @@ async function handleProxy(
     if (val) headers.set(name, val);
   }
 
-  // Ensure Origin is present on state-changing browser requests so Fastify CSRF check passes
-  if (!headers.has("origin") && req.method !== "GET" && req.method !== "HEAD") {
-    headers.set("origin", req.nextUrl.origin);
+  const isMutation = req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS";
+  const isWebhook = subPath.startsWith("payments/webhooks");
+  if (isMutation && !isWebhook) {
+    const fetchSite = req.headers.get("sec-fetch-site");
+    if (fetchSite && fetchSite.toLowerCase() === "cross-site") {
+      return NextResponse.json(
+        { code: "CSRF_FORBIDDEN", message: "Cross-site state-changing requests are not allowed." },
+        { status: 403 }
+      );
+    }
+    const originHeader = headers.get("origin");
+    if (originHeader && originHeader !== req.nextUrl.origin) {
+      return NextResponse.json(
+        { code: "CSRF_FORBIDDEN", message: "Invalid request origin." },
+        { status: 403 }
+      );
+    }
+    // Only fill Origin when Referer proves same-origin browser navigation (never for unknown/cross-site callers)
+    if (!originHeader) {
+      const ref = req.headers.get("referer");
+      if (ref) {
+        try {
+          if (new URL(ref).origin === req.nextUrl.origin) {
+            headers.set("origin", req.nextUrl.origin);
+          }
+        } catch {
+          // Ignore malformed referer
+        }
+      }
+    }
   }
 
   const forwardedFor =
@@ -65,12 +93,11 @@ async function handleProxy(
       cache: "no-store",
       signal: AbortSignal.timeout(30_000),
     });
-  } catch (err: unknown) {
-    const detail = err instanceof Error ? err.message : "Backend API unreachable";
+  } catch {
     return NextResponse.json(
       {
         code: "UPSTREAM_UNAVAILABLE",
-        message: `Backend API is temporarily unreachable (${detail}).`,
+        message: "Backend service is temporarily unavailable. Please try again shortly.",
       },
       { status: 502 }
     );

@@ -6,7 +6,8 @@
     "dev": "next dev --port 4028",
     "build": "next build",
     "start": "next start --port 4028",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:e2e": "node scripts/e2e-audit.mjs"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",

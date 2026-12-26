@@ -551,7 +551,7 @@ export function IsoScene({
               {track.label && (
                 <text
                   x={(w.x + s.x) / 2 - 4}
-                  y={(w.y + s.y) / 2 + 14}
+                  y={Math.max(w.y, s.y) + 22}
                   textAnchor="middle"
                   fontSize="10.5"
                   fontWeight="700"
@@ -616,15 +616,6 @@ export function IsoScene({
                   {pad.label}
                 </text>
               )}
-              {pad.callout &&
-                renderFloatingCallout(
-                  `${pad.id}-say`,
-                  center.x,
-                  center.y,
-                  pad.callout,
-                  pad.tone === 'emerald' ? 'emerald' : pad.tone === 'rose' ? 'rose' : 'accent',
-                  26,
-                )}
             </g>
           );
         })}
@@ -796,22 +787,6 @@ export function IsoScene({
                   {displayLabel}
                 </text>
 
-                {/* Sub-label (e.g. array index [0], node key, or Big-O tag) in front of S corner */}
-                {b.subLabel && (
-                  <text
-                    x={bS.x - 10}
-                    y={bS.y + 13}
-                    textAnchor="middle"
-                    fontSize="9.5"
-                    fontWeight="700"
-                    fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-                    fill="#78716C"
-                    className="select-none dark:fill-slate-400"
-                  >
-                    {b.subLabel}
-                  </text>
-                )}
-
                 {/* Pointer Badges Hovering Over Block (e.g. left, right, mid, curr) */}
                 {b.pointerLabels && b.pointerLabels.length > 0 && (
                   <g transform={`translate(${topCenter.x}, ${tN.y - 16})`}>
@@ -855,23 +830,71 @@ export function IsoScene({
                     })()}
                   </g>
                 )}
-
-                {/* Block-Attached Floating Callout Pill */}
-                {b.callout &&
-                  renderFloatingCallout(
-                    `${b.id}-callout`,
-                    topCenter.x,
-                    b.pointerLabels?.length ? tN.y - 31 : tN.y - 4,
-                    b.callout,
-                    b.calloutTone ?? 'accent',
-                    24,
-                  )}
               </g>
             </g>
           );
         })}
 
-        {/* 5. Standalone Scene Callouts (e.g. "10 − 2 + 8 = 16" over a window) */}
+        {/* 4b. Foreground Sub-Labels (indices / Big-O tags rendered above cubes so towers never clip them) */}
+        {sortedBlocks.map((b) => {
+          if (!b.subLabel) return null;
+          const bw = b.w ?? 0.86;
+          const bd = b.d ?? 0.86;
+          const lift = b.lift ?? 0;
+          const bS = isoProject(b.gx + bw, b.gy + bd, 0, ox, oy, tw, th);
+          return (
+            <text
+              key={`${b.id}-sub`}
+              x={bS.x - 8}
+              y={bS.y + 13 - lift}
+              textAnchor="middle"
+              fontSize="9.5"
+              fontWeight="700"
+              fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+              fill="#78716C"
+              className="select-none dark:fill-slate-400"
+            >
+              {b.subLabel}
+            </text>
+          );
+        })}
+
+        {/* 5. Topmost Foreground Callout Layer (Pad + Block + Standalone Callouts — never occluded by cubes) */}
+        {(scene.pads ?? []).map((pad) => {
+          if (!pad.callout) return null;
+          const pw = pad.w ?? 0.86;
+          const pd = pad.d ?? 0.86;
+          const center = isoProject(pad.gx + pw / 2, pad.gy + pd / 2, 0, ox, oy, tw, th);
+          return renderFloatingCallout(
+            `${pad.id}-say`,
+            center.x,
+            center.y,
+            pad.callout,
+            pad.tone === 'emerald' ? 'emerald' : pad.tone === 'rose' ? 'rose' : 'accent',
+            34,
+          );
+        })}
+
+        {sortedBlocks.map((b) => {
+          if (!b.callout) return null;
+          const bw = b.w ?? 0.86;
+          const bd = b.d ?? 0.86;
+          const bh = b.height ?? 22;
+          const lift = b.lift ?? 0;
+          const tN = isoProject(b.gx, b.gy, bh, ox, oy, tw, th);
+          const tS = isoProject(b.gx + bw, b.gy + bd, bh, ox, oy, tw, th);
+          const topCenterX = (tN.x + tS.x) / 2;
+          const anchorY = (b.pointerLabels?.length ? tN.y - 31 : tN.y - 4) - lift;
+          return renderFloatingCallout(
+            `${b.id}-callout`,
+            topCenterX,
+            anchorY,
+            b.callout,
+            b.calloutTone ?? 'accent',
+            26,
+          );
+        })}
+
         {(scene.callouts ?? []).map((c) => {
           const anchor = isoProject(c.gx, c.gy, c.gz ?? 24, ox, oy, tw, th);
           return renderFloatingCallout(
@@ -880,7 +903,7 @@ export function IsoScene({
             anchor.y,
             c.text,
             c.tone ?? 'accent',
-            c.offsetY ?? 30,
+            c.offsetY ?? 36,
           );
         })}
       </svg>
