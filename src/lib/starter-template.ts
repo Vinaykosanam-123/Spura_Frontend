@@ -370,11 +370,45 @@ function buildJavaLeetCodeStarter(method: string, specs: ParamSpec[], ret: Retur
       : k === "str_list"
       ? "List<String>"
       : "String";
+
+  const javaDefaultArg = (k: ParamSpec["kind"]) =>
+    k === "int_list"
+      ? "new int[]{1, 2, 3, 4}"
+      : k === "int"
+      ? "0"
+      : k === "int_matrix"
+      ? "new int[][]{{1, 2}, {3, 4}}"
+      : k === "str_list"
+      ? 'Arrays.asList("a", "b")'
+      : '""';
+
   const params = specs.map((s) => `${javaType(s.kind)} ${s.name}`).join(", ");
+  const retType = javaReturnType(ret);
+  const bodyReturn = `        // Write your solution here\n        return ${javaDefaultReturn(ret)};\n`;
+
+  const argDecls = specs
+    .map((s) => `        ${javaType(s.kind)} ${s.name} = ${javaDefaultArg(s.kind)};`)
+    .join("\n");
+  const callArgs = specs.map((s) => s.name).join(", ");
+
+  let callBlock: string;
+  if (ret === "int_list") {
+    callBlock = `        System.out.println(Arrays.toString(${method}(${callArgs})));\n`;
+  } else if (ret === "int_matrix") {
+    callBlock = `        System.out.println(Arrays.deepToString(${method}(${callArgs})));\n`;
+  } else {
+    callBlock = `        System.out.println(${method}(${callArgs}));\n`;
+  }
+
   return (
-    `class Solution {\n` +
-    `    public ${javaReturnType(ret)} ${method}(${params}) {\n` +
-    `        return ${javaDefaultReturn(ret)};\n` +
+    `import java.util.*;\n\n` +
+    `public class Main {\n` +
+    `    public static ${retType} ${method}(${params}) {\n` +
+    bodyReturn +
+    `    }\n\n` +
+    `    public static void main(String[] args) {\n` +
+    (argDecls ? `${argDecls}\n` : "") +
+    callBlock +
     `    }\n` +
     `}\n`
   );
