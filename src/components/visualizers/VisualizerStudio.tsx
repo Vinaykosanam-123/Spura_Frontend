@@ -73,6 +73,7 @@ export default function VisualizerStudio({
   const [stepIdx, setStepIdx] = useState<number>(0);
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [openChapters, setOpenChapters] = useState<Record<string, boolean>>(() => ({
     [resolvedInitial.chapterNo]: true,
     '01': true,
@@ -143,6 +144,19 @@ export default function VisualizerStudio({
     },
     [lesson.slug, lesson.steps.length, markCompleted],
   );
+
+  // Auto-Play step animation (1.8s per step)
+  useEffect(() => {
+    if (!isPlaying) return;
+    if (safeStepIdx >= lesson.steps.length - 1) {
+      setIsPlaying(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      goToStep(safeStepIdx + 1);
+    }, 1800);
+    return () => window.clearTimeout(timer);
+  }, [isPlaying, safeStepIdx, lesson.steps.length, goToStep]);
 
   // Keyboard ← / → step navigation (ignored when typing inside inputs)
   useEffect(() => {
@@ -551,6 +565,25 @@ export default function VisualizerStudio({
                 ← Back
               </button>
 
+              <button
+                type="button"
+                onClick={() => {
+                  if (safeStepIdx >= lesson.steps.length - 1) {
+                    goToStep(0);
+                    setIsPlaying(true);
+                  } else {
+                    setIsPlaying((p) => !p);
+                  }
+                }}
+                className={`h-10 px-3 shrink-0 whitespace-nowrap rounded-xl border text-xs font-bold transition-colors ${
+                  isPlaying
+                    ? 'border-amber-500 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                    : 'border-stone-300 dark:border-white/15 bg-stone-50 dark:bg-[#121722] text-stone-800 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-white/10'
+                }`}
+              >
+                {isPlaying ? '⏸ Pause' : '▶ Play'}
+              </button>
+
               {!isFinalStep ? (
                 <button
                   type="button"
@@ -595,14 +628,19 @@ export default function VisualizerStudio({
             defaultTab="java"
           />
 
-          {/* Card 3: Curated Domain State / Work Done Card */}
+          {/* Card 3: SPURA Live Memory & Complexity Card */}
           <section
-            aria-label="Work done and invariant metrics"
+            aria-label="Live memory state and Big-O complexity"
             className="rounded-2xl border border-stone-200/90 dark:border-white/10 bg-white dark:bg-[#0D1117] p-4 shadow-sm"
           >
-            <h3 className="text-xs font-extrabold uppercase tracking-wider text-stone-700 dark:text-slate-300 mb-2.5">
-              Work Done &amp; State
-            </h3>
+            <div className="flex items-center justify-between gap-2 mb-2.5">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-stone-700 dark:text-slate-300">
+                Live Memory &amp; Big-O
+              </h3>
+              <span className="font-mono text-[10.5px] font-bold text-amber-700 dark:text-amber-400">
+                {lesson.timeComplexity} · {lesson.spaceComplexity}
+              </span>
+            </div>
             <div className="space-y-2">
               {step.metrics.map((m) => (
                 <div

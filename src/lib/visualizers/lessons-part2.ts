@@ -667,7 +667,7 @@ export const LESSONS_PART_2: VisualLesson[] = [
         narrative:
           'dp[2] = 1+1 = 2, dp[3] = 2+1 = 3. Now at stair 4, we simply add the two already-cached blocks behind it: dp[3] (3) + dp[2] (2) = 5 — zero recursion!',
         insight: {
-          kind: 'Picture it',
+          kind: 'Key Intuition',
           text: 'Notice we only ever read the last 2 blocks—which means 2 int variables can even replace the whole array for O(1) space!',
         },
         javaFocusLines: [4, 5],
@@ -745,7 +745,7 @@ export const LESSONS_PART_2: VisualLesson[] = [
         narrative:
           'Previous row (after item 1: wt=2, val=3) is [0, 0, 3, 3, 3]. Now consider item 2 (wt=3, val=4) at capacity w=5: Skip = dp[1][5−0] (3) vs Take = 4 + dp[1][4−2] (4 + 3 = 7). max(3, 7) = 7!',
         insight: {
-          kind: 'Picture it',
+          kind: 'Key Intuition',
           text: 'Every cell in row i looks ONLY at two cells in row i−1: straight up (skip) and up-left by wt[i] (take).',
         },
         javaFocusLines: [3, 4, 5],
@@ -877,7 +877,7 @@ export const LESSONS_PART_2: VisualLesson[] = [
         narrative:
           'Look at elevation bars [3, 1, 2, 0, 4]. Why can we compute trapped water from both ends without precomputing two O(n) prefix/suffix arrays? Because h[0]=3 < h[4]=4 already proves the right side has a wall ≥ 3!',
         insight: {
-          kind: 'Picture it',
+          kind: 'Key Intuition',
           text: 'Water spills over the LOWER wall—so whenever lMax < rMax, the exact water level at l is simply lMax!',
         },
         javaFocusLines: [2, 4],

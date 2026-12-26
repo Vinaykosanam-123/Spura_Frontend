@@ -61,7 +61,7 @@ export const LESSONS_PART_1: VisualLesson[] = [
         narrative:
           'Big-O does not measure milliseconds on one laptop—it counts how the number of operations grows as input size n grows. Here each tower height represents work done for n = 8.',
         insight: {
-          kind: 'Picture it',
+          kind: 'Key Intuition',
           text: 'At n = 8 the gap already looks dramatic (1 vs 64). At n = 10,000, O(log n) takes 14 steps while O(n²) takes 100,000,000.',
         },
         javaFocusLines: [1],
@@ -190,7 +190,7 @@ export const LESSONS_PART_1: VisualLesson[] = [
         narrative:
           'Calling factorial(4) cannot multiply 4 × factorial(3) yet because factorial(3) is unknown. Java pauses factorial(4) on the call stack and pushes factorial(3), then (2), down to (1).',
         insight: {
-          kind: 'Picture it',
+          kind: 'Key Intuition',
           text: 'Recursion is not magic—it uses the JVM call stack as a LIFO tray of paused local variables.',
         },
         javaFocusLines: [1, 3],
@@ -441,7 +441,7 @@ export const LESSONS_PART_1: VisualLesson[] = [
         narrative:
           'To find the best 3-element window in [2, 7, 1, 8, 3, 5], we sum the first k = 3 blocks once: 2 + 7 + 1 = 10.',
         insight: {
-          kind: 'Picture it',
+          kind: 'Key Intuition',
           text: 'The lifted blocks sit on a physical k = 3 rail. Everything inside the rail is already accounted for in sum.',
         },
         javaFocusLines: [2, 3, 4],
@@ -665,7 +665,7 @@ export const LESSONS_PART_1: VisualLesson[] = [
         narrative:
           'Given nums = [3, 1, 4, 2, 5], we build a second row pref of length n + 1 starting with pref[0] = 0. Each cell adds one new element to the previous total.',
         insight: {
-          kind: 'Picture it',
+          kind: 'Key Intuition',
           text: 'Leading zero pref[0] = 0 eliminates every special-case if (L == 0) branch!',
         },
         javaFocusLines: [2, 3, 4],
@@ -763,7 +763,7 @@ export const LESSONS_PART_1: VisualLesson[] = [
         narrative:
           'Before flipping 10.next backward to null, we MUST save next = 20. Otherwise, severing 10 → 20 orphans the entire rest of the list in heap memory!',
         insight: {
-          kind: 'Picture it',
+          kind: 'Key Intuition',
           text: 'Never cut a rope bridge until you clip your carabiner (next) onto the far side.',
         },
         javaFocusLines: [2, 4],
@@ -1098,7 +1098,7 @@ export const LESSONS_PART_1: VisualLesson[] = [
         narrative:
           'In [6, 4, 2, 7], 4 < 6 and 2 < 4—none of them have seen a taller number to their right yet. They stack up in decreasing order: [6, 4, 2].',
         insight: {
-          kind: 'Picture it',
+          kind: 'Key Intuition',
           text: 'Think of the stack as a waiting room of unresolved bars sloping downward.',
         },
         javaFocusLines: [4, 7],
@@ -1344,7 +1344,7 @@ export const LESSONS_PART_1: VisualLesson[] = [
         narrative:
           'At every node in a Binary Search Tree, all keys in its left subtree are smaller and all keys in its right subtree are larger. Root 50 splits [20, 30, 40] left and [60, 70, 80] right.',
         insight: {
-          kind: 'Picture it',
+          kind: 'Key Intuition',
           text: 'Every single comparison discards an entire half of the tree—you never look back.',
         },
         javaFocusLines: [1],
@@ -1398,7 +1398,7 @@ export const LESSONS_PART_1: VisualLesson[] = [
         }),
       },
       {
-        title: 'A miss',
+        title: 'Null Branch (Search Miss)',
         phase: 'OPERATION',
         narrative:
           'Look for 45: left at 50, right at 30, right at 40—and there is no node there. That empty place is the ONLY spot 45 could ever live in, so 45 is not in the tree.',
@@ -1427,7 +1427,7 @@ export const LESSONS_PART_1: VisualLesson[] = [
               gy: 4.9,
               tone: 'accent',
               dashed: true,
-              callout: 'nothing here',
+              callout: 'null leaf slot',
             },
           ],
           edges: [
@@ -1710,7 +1710,7 @@ export const LESSONS_PART_1: VisualLesson[] = [
         narrative:
           'In a Min-Heap every parent ≤ its children, so heap[0] is always the global minimum. To insert 12 into [15, 22, 18, 30, 40], we first place 12 at the next open array slot index 5 (child of 18 at index 2).',
         insight: {
-          kind: 'Picture it',
+          kind: 'Key Intuition',
           text: 'Index math replaces pointers: children of i live at 2i+1 and 2i+2; parent of i lives at (i−1)/2.',
         },
         javaFocusLines: [2, 3],

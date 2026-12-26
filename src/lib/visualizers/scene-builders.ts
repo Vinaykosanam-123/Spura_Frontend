@@ -28,7 +28,7 @@ export interface VisualLessonStep {
   phase: StepPhase;
   narrative: string;
   insight?: {
-    kind: 'Picture it' | 'Notice' | 'Cost' | 'Invariant';
+    kind: 'Key Intuition' | 'Notice' | 'Cost' | 'Invariant';
     text: string;
   };
   javaFocusLines: number[];

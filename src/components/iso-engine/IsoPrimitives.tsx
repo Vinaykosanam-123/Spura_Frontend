@@ -158,12 +158,12 @@ function getTonePalette(tone: IsoTone, uid: string): TonePalette {
       };
     case 'visited':
       return {
-        top: 'var(--iso-visited-top, #FEF3C7)',
-        left: 'var(--iso-visited-left, #44403C)',
+        top: 'var(--iso-visited-top, #E0E7FF)',
+        left: 'var(--iso-visited-left, #4338CA)',
         rightFill: `url(#${uid}-hatch-soft)`,
-        stroke: 'var(--iso-visited-stroke, #78716C)',
-        text: '#1C1917',
-        subText: 'var(--iso-subtext, #78716C)',
+        stroke: 'var(--iso-visited-stroke, #4F46E5)',
+        text: '#1E1B4B',
+        subText: 'var(--iso-subtext, #6366F1)',
         opacity: 0.94,
       };
     case 'water':
@@ -223,14 +223,14 @@ function getTonePalette(tone: IsoTone, uid: string): TonePalette {
 function getCalloutColors(tone: 'accent' | 'emerald' | 'dark' | 'rose' = 'accent') {
   switch (tone) {
     case 'emerald':
-      return { bg: '#059669', border: '#34D399', text: '#FFFFFF', dot: '#10B981' };
+      return { bg: '#064E3B', border: '#10B981', text: '#ECFDF5', dot: '#34D399' };
     case 'rose':
-      return { bg: '#E11D48', border: '#FB7185', text: '#FFFFFF', dot: '#F43F5E' };
+      return { bg: '#4C0519', border: '#F43F5E', text: '#FFF1F2', dot: '#FB7185' };
     case 'dark':
-      return { bg: '#1C1917', border: '#57534E', text: '#FAFAF9', dot: '#F59E0B' };
+      return { bg: '#0F172A', border: '#475569', text: '#F8FAFC', dot: '#38BDF8' };
     case 'accent':
     default:
-      return { bg: '#D97706', border: '#FBBF24', text: '#FFFBEB', dot: '#F59E0B' };
+      return { bg: '#0F172A', border: '#F59E0B', text: '#FEF3C7', dot: '#FBBF24' };
   }
 }
 
@@ -336,25 +336,25 @@ export function IsoScene({
   return (
     <div
       role="region"
-      aria-label={scene.ariaLabel ?? 'Interactive isometric algorithm diagram'}
-      className={`iso-stage-root relative w-full overflow-hidden rounded-2xl border border-stone-200/90 dark:border-white/10 bg-[#F7F4EE] dark:bg-[#0B0F16] ${className}`}
+      aria-label={scene.ariaLabel ?? 'SPURA interactive 2.5D algorithm diagram'}
+      className={`iso-stage-root relative w-full overflow-hidden rounded-2xl border border-slate-200/90 dark:border-white/10 bg-gradient-to-br from-slate-50 via-[#F4F7FB] to-indigo-50/40 dark:from-[#070B14] dark:via-[#0A101D] dark:to-[#0C1324] ${className}`}
       style={
         {
-          '--iso-neutral-top': 'var(--spura-iso-top, #FFFDF9)',
-          '--iso-neutral-left': 'var(--spura-iso-left, #292524)',
-          '--iso-neutral-stroke': 'var(--spura-iso-stroke, #1C1917)',
-          '--iso-neutral-text': '#1C1917',
+          '--iso-neutral-top': 'var(--spura-iso-top, #FFFFFF)',
+          '--iso-neutral-left': 'var(--spura-iso-left, #1E293B)',
+          '--iso-neutral-stroke': 'var(--spura-iso-stroke, #334155)',
+          '--iso-neutral-text': '#0F172A',
           '--iso-active-top': '#FEF3C7',
           '--iso-active-left': '#D97706',
           '--iso-active-stroke': '#B45309',
-          '--iso-match-top': '#D1FAE5',
-          '--iso-match-left': '#059669',
-          '--iso-match-stroke': '#047857',
-          '--iso-muted-top': '#E7E5E4',
-          '--iso-muted-left': '#78716C',
-          '--iso-muted-right': '#D6D3D1',
-          '--iso-muted-stroke': '#A8A29E',
-          '--iso-muted-text': '#57534E',
+          '--iso-match-top': '#CCFBF1',
+          '--iso-match-left': '#0D9488',
+          '--iso-match-stroke': '#0F766E',
+          '--iso-muted-top': '#E2E8F0',
+          '--iso-muted-left': '#64748B',
+          '--iso-muted-right': '#CBD5E1',
+          '--iso-muted-stroke': '#94A3B8',
+          '--iso-muted-text': '#475569',
         } as React.CSSProperties
       }
     >
@@ -369,29 +369,23 @@ export function IsoScene({
         }
       `}</style>
 
-      {/* Layer 1: Infinite Isometric Diamond Floor Grid */}
+      {/* Layer 1: SPURA Blueprint Dot-Matrix Coordinate Grid */}
       <svg
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 h-full w-full opacity-65 dark:opacity-30"
+        className="pointer-events-none absolute inset-0 h-full w-full opacity-75 dark:opacity-40"
       >
         <defs>
           <pattern
             id={`${uid}-floor`}
-            width={gridTileW}
-            height={gridTileH}
+            width="24"
+            height="24"
             patternUnits="userSpaceOnUse"
           >
-            <path
-              d={`M 0 ${th} L ${tw} 0 L ${gridTileW} ${th} L ${tw} ${gridTileH} Z`}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="0.75"
-              className="text-stone-300 dark:text-slate-700"
-            />
+            <circle cx="12" cy="12" r="1.15" fill="currentColor" className="text-slate-300 dark:text-slate-700" />
           </pattern>
           <radialGradient id={`${uid}-vignette`} cx="50%" cy="50%" r="60%">
             <stop offset="55%" stopColor="white" stopOpacity="1" />
-            <stop offset="100%" stopColor="white" stopOpacity="0.12" />
+            <stop offset="100%" stopColor="white" stopOpacity="0.1" />
           </radialGradient>
           <mask id={`${uid}-floor-mask`}>
             <rect width="100%" height="100%" fill={`url(#${uid}-vignette)`} />
@@ -405,7 +399,7 @@ export function IsoScene({
         />
       </svg>
 
-      {/* Layer 2: Interactive Isometric Scene SVG */}
+      {/* Layer 2: Interactive SPURA 2.5D Prism Scene SVG */}
       <svg
         role="img"
         aria-label={scene.ariaLabel ?? scene.caption ?? 'Algorithm step diagram'}
@@ -416,77 +410,41 @@ export function IsoScene({
         preserveAspectRatio="xMidYMid meet"
       >
         <defs>
-          {/* Terracotta / SPURA Amber Diagonal Hatch (Active right face) */}
-          <pattern
-            id={`${uid}-hatch-accent`}
-            width="6"
-            height="6"
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <rect width="6" height="6" fill="#FDE68A" />
-            <line x1="0" y1="0" x2="0" y2="6" stroke="#D97706" strokeWidth="2.6" />
-          </pattern>
+          {/* SPURA Electric Gold Prism Right Face */}
+          <linearGradient id={`${uid}-hatch-accent`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#FBBF24" />
+            <stop offset="100%" stopColor="#B45309" />
+          </linearGradient>
 
-          {/* Neutral Warm Hatch (Default right face — tactile editorial cube look) */}
-          <pattern
-            id={`${uid}-hatch-neutral`}
-            width="6"
-            height="6"
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <rect width="6" height="6" fill="#FED7AA" />
-            <line x1="0" y1="0" x2="0" y2="6" stroke="#EA580C" strokeWidth="2.1" strokeOpacity="0.65" />
-          </pattern>
+          {/* SPURA Obsidian-Slate Prism Right Face */}
+          <linearGradient id={`${uid}-hatch-neutral`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#CBD5E1" />
+            <stop offset="100%" stopColor="#64748B" />
+          </linearGradient>
 
-          {/* Soft Visited Hatch */}
-          <pattern
-            id={`${uid}-hatch-soft`}
-            width="7"
-            height="7"
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <rect width="7" height="7" fill="#F5F5F4" />
-            <line x1="0" y1="0" x2="0" y2="7" stroke="#A8A29E" strokeWidth="2" />
-          </pattern>
+          {/* SPURA Indigo Visited Trail Face */}
+          <linearGradient id={`${uid}-hatch-soft`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#818CF8" />
+            <stop offset="100%" stopColor="#4338CA" />
+          </linearGradient>
 
-          {/* Emerald Matched Hatch */}
-          <pattern
-            id={`${uid}-hatch-emerald`}
-            width="6"
-            height="6"
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <rect width="6" height="6" fill="#A7F3D0" />
-            <line x1="0" y1="0" x2="0" y2="6" stroke="#059669" strokeWidth="2.5" />
-          </pattern>
+          {/* SPURA Emerald-Teal Matched Prism Face */}
+          <linearGradient id={`${uid}-hatch-emerald`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#34D399" />
+            <stop offset="100%" stopColor="#0F766E" />
+          </linearGradient>
 
-          {/* Rose Danger Hatch */}
-          <pattern
-            id={`${uid}-hatch-rose`}
-            width="6"
-            height="6"
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <rect width="6" height="6" fill="#FECDD3" />
-            <line x1="0" y1="0" x2="0" y2="6" stroke="#E11D48" strokeWidth="2.4" />
-          </pattern>
+          {/* SPURA Rose Alert Prism Face */}
+          <linearGradient id={`${uid}-hatch-rose`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="#FB7185" />
+            <stop offset="100%" stopColor="#BE123C" />
+          </linearGradient>
 
-          {/* Track Rail Band Hatch */}
-          <pattern
-            id={`${uid}-track-hatch`}
-            width="8"
-            height="8"
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <rect width="8" height="8" fill="rgba(245, 158, 11, 0.14)" />
-            <line x1="0" y1="0" x2="0" y2="8" stroke="rgba(217, 119, 6, 0.42)" strokeWidth="2.2" />
-          </pattern>
+          {/* SPURA Frosted Glass Window Rail */}
+          <linearGradient id={`${uid}-track-hatch`} x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stopColor="rgba(99, 102, 241, 0.22)" />
+            <stop offset="100%" stopColor="rgba(245, 158, 11, 0.16)" />
+          </linearGradient>
 
           <marker
             id={`${uid}-arrow-active`}
