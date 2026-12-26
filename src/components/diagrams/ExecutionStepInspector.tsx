@@ -488,8 +488,8 @@ export function ExecutionStepInspector({
       box: 'bg-rose-500/[0.07] border-rose-500/25',
     },
     neutral: {
-      badge: 'bg-stone-200/80 dark:bg-white/10 border-stone-300 dark:border-white/15 text-stone-700 dark:text-slate-300',
-      box: 'bg-[#FAF9F5] dark:bg-[#0A0E15] border-stone-200/80 dark:border-white/10',
+      badge: 'bg-slate-200/80 dark:bg-white/10 border-slate-300 dark:border-white/15 text-slate-700 dark:text-slate-300',
+      box: 'bg-[#F4F7FB] dark:bg-[#0A101D] border-slate-200/80 dark:border-white/10',
     },
   };
 
@@ -498,15 +498,15 @@ export function ExecutionStepInspector({
   return (
     <div className="flex flex-col gap-3">
       {/* UNIFIED ALL-IN-ONE VISUAL STAGE: Live Math + WHY + Variable Pills + 2.5D Diagram + 1-Line Code */}
-      <div className="overflow-hidden rounded-2xl border border-stone-200/90 dark:border-white/10 bg-white dark:bg-[#0D1117] shadow-sm">
+      <div className="overflow-hidden rounded-2xl border border-slate-200/90 dark:border-white/10 bg-white dark:bg-[#0B1120] shadow-sm">
         {/* Top Bar: Step + Method Name + Phase Tag */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200/80 dark:border-white/10 px-3.5 py-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 dark:border-white/10 px-3.5 py-2">
           <div className="flex items-center gap-2 text-xs">
-            <span className="font-mono font-extrabold text-stone-900 dark:text-white">
+            <span className="font-mono font-extrabold text-slate-900 dark:text-white">
               STEP {stepIndex + 1} / {totalSteps}
             </span>
-            <span className="text-stone-400">·</span>
-            <span className="font-mono text-amber-700 dark:text-amber-300 font-semibold">
+            <span className="text-slate-400">·</span>
+            <span className="font-mono text-indigo-700 dark:text-amber-300 font-semibold">
               {fnName}() : L{activeLn}
             </span>
           </div>
@@ -520,17 +520,17 @@ export function ExecutionStepInspector({
         {/* Live Calculation & WHY Explanation Strip (right above the 2.5D blocks!) */}
         <div className={`border-b px-3.5 py-3 space-y-1.5 ${ts.box}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-sm font-bold text-stone-900 dark:text-white leading-snug">
+            <div className="text-sm font-bold text-slate-900 dark:text-white leading-snug">
               {narration.headline}
             </div>
             {narration.formula && (
-              <span className="inline-flex items-center rounded-lg bg-stone-900 dark:bg-[#06090E] border border-amber-500/35 px-2.5 py-1 font-mono text-[11.5px] font-bold text-amber-300">
+              <span className="inline-flex items-center rounded-lg bg-[#0F172A] border border-indigo-400/35 px-2.5 py-1 font-mono text-[11.5px] font-bold text-amber-300">
                 {narration.formula}
               </span>
             )}
           </div>
           {narration.why && (
-            <p className="text-xs text-stone-600 dark:text-slate-300 leading-relaxed">
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               {narration.why}
             </p>
           )}
@@ -538,16 +538,16 @@ export function ExecutionStepInspector({
 
         {/* Live Variable & Parameter Strip (s, e, mid, target, etc.) */}
         {scalars.length > 0 && (
-          <div className="border-b border-stone-200/80 dark:border-white/10 bg-stone-50/70 dark:bg-[#090D14] px-3.5 py-2 flex flex-wrap items-center gap-1.5">
+          <div className="border-b border-slate-200/80 dark:border-white/10 bg-slate-50/80 dark:bg-[#080D18] px-3.5 py-2 flex flex-wrap items-center gap-1.5">
             {scalars.map((sc) => (
               <div
                 key={sc.name}
                 className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 font-mono text-xs border transition-colors ${
                   sc.changed
-                    ? 'bg-amber-500/20 border-amber-500/50 text-stone-950 dark:text-amber-200 shadow-xs'
+                    ? 'bg-amber-500/20 border-amber-500/50 text-slate-950 dark:text-amber-200 shadow-xs'
                     : sc.isNew && prevStep !== null
                       ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-900 dark:text-emerald-200'
-                      : 'bg-white dark:bg-[#0F141D] border-stone-200 dark:border-white/10 text-stone-700 dark:text-slate-300'
+                      : 'bg-white dark:bg-[#0F172A] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300'
                 }`}
               >
                 <span className="font-semibold opacity-80">{sc.name}</span>
@@ -568,7 +568,7 @@ export function ExecutionStepInspector({
         {children && <div className="p-3 space-y-3">{children}</div>}
 
         {/* Compact 1-Line Active User Code Ribbon (with optional 5-line expand toggle) */}
-        <div className="border-t border-stone-200/80 dark:border-white/10 bg-[#171615] dark:bg-[#080B10] px-3 py-2">
+        <div className="border-t border-slate-200/80 dark:border-white/10 bg-[#0B1120] px-3 py-2">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0 font-mono text-[11.5px] text-amber-100">
               <span className="shrink-0 rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300">

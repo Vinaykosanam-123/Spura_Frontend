@@ -129,7 +129,7 @@ export function IsoCodeCard({
         )}
       </div>
 
-      <pre className="overflow-x-auto bg-[#171615] dark:bg-[#080B10] py-3 px-2 text-[12px] leading-[1.65] font-mono text-stone-100">
+      <pre className="overflow-x-auto bg-[#0B1120] py-3 px-2 text-[12px] leading-[1.65] font-mono text-slate-100">
         <code>
           {lines.map((line, idx) => {
             const ln = idx + 1;

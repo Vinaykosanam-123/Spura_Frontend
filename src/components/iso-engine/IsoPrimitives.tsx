@@ -867,10 +867,10 @@ export function IsoScene({
       </svg>
 
       {scene.caption && (
-        <div className="relative z-10 border-t border-stone-200/80 dark:border-white/10 bg-white/80 dark:bg-[#0D121B]/90 px-4 py-2 text-xs font-medium text-stone-600 dark:text-slate-300 flex items-center justify-between gap-2">
+        <div className="relative z-10 border-t border-slate-200/80 dark:border-white/10 bg-white/85 dark:bg-[#0B1120]/90 px-4 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2">
           <span>{scene.caption}</span>
-          <span className="text-[10px] uppercase tracking-wider font-semibold text-amber-700 dark:text-amber-400 shrink-0">
-            2.5D Isometric View
+          <span className="text-[10px] uppercase tracking-wider font-semibold text-indigo-600 dark:text-amber-400 shrink-0">
+            SPURA 2.5D Blueprint
           </span>
         </div>
       )}
