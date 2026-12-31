@@ -19,8 +19,10 @@ import { recordActivity } from "@/lib/activity";
 import {
   buildRecursionTree,
   extractArraysWithPointers,
+  extractDpTables,
   extractLinkedLists,
   extractBinaryTrees,
+  extractMemorySnapshot,
   extractStacks,
   type RecursionTreeNode,
 } from "@/lib/trace/diagram-parser";
@@ -28,6 +30,9 @@ import { LinkedListDiagram } from "@/components/diagrams/LinkedListDiagram";
 import { ArrayPointersDiagram } from "@/components/diagrams/ArrayPointersDiagram";
 import { BinaryTreeDiagram } from "@/components/diagrams/BinaryTreeDiagram";
 import { StackQueueDiagram } from "@/components/diagrams/StackQueueDiagram";
+import { DpTableDiagram } from "@/components/diagrams/DpTableDiagram";
+import { RecursionStackDiagram } from "@/components/diagrams/RecursionStackDiagram";
+import { LiveMemoryPanel } from "@/components/diagrams/LiveMemoryPanel";
 import { ExecutionStepInspector } from "@/components/diagrams/ExecutionStepInspector";
 
 function getSampleExpected(prob: Problem): string | undefined {
@@ -1293,11 +1298,19 @@ export function CodingWorkspace({
 
   // Extract diagram data from current step
   const currentStep: TraceStep | undefined = traceResult?.steps?.[currentStepIndex];
+  const prevStep: TraceStep | null =
+    currentStepIndex > 0 ? (traceResult?.steps?.[currentStepIndex - 1] ?? null) : null;
   const heap = currentStep?.heap || {};
   const linkedLists = currentStep ? extractLinkedLists(currentStep, heap) : [];
-  const arrays = currentStep ? extractArraysWithPointers(currentStep, heap) : [];
+  const dpTables = currentStep ? extractDpTables(currentStep, prevStep) : [];
+  const dpIds = new Set(dpTables.map((t) => t.id));
+  const arrays = currentStep
+    ? extractArraysWithPointers(currentStep, heap).filter((a) => !dpIds.has(a.id))
+    : [];
   const trees = currentStep ? extractBinaryTrees(currentStep, heap) : [];
   const stacks = currentStep ? extractStacks(currentStep, heap) : [];
+  const memorySnapshot = currentStep ? extractMemorySnapshot(currentStep, prevStep) : null;
+  const activeCodeLine = currentStep ? (code.split("\n")[currentStep.line - 1] ?? "") : "";
   const recursionRoot =
     traceResult?.steps && traceResult.steps.length > 0
       ? buildRecursionTree(traceResult.steps, currentStepIndex)
@@ -2022,34 +2035,24 @@ export function CodingWorkspace({
                         {selectedProblem.diagramType !== "array_pointers" && arrays.length > 0 && (
                           <ArrayPointersDiagram arrays={arrays} />
                         )}
+
+                        {/* Live 1D / 2D DP Table with Cell Diff & Transition Formula */}
+                        {dpTables.length > 0 && (
+                          <DpTableDiagram tables={dpTables} activeLineText={activeCodeLine} />
+                        )}
+
+                        {/* Synced Live Recursion Call Stack + Visual Recursion Tree */}
+                        {recursionRoot && recursionRoot.children.length > 0 && memorySnapshot && (
+                          <RecursionStackDiagram
+                            recursionRoot={recursionRoot}
+                            callStackFrames={memorySnapshot.frames}
+                          />
+                        )}
+
+                        {/* Collapsible Live RAM: Stack vs. Heap Inspector */}
+                        {memorySnapshot && <LiveMemoryPanel snapshot={memorySnapshot} />}
                       </ExecutionStepInspector>
                     ) : null}
-
-                    {/* Live Recursion Call Tree when recursive calls exist */}
-                    {recursionRoot && recursionRoot.children.length > 0 && (
-                      <div
-                        style={{
-                          padding: "1rem",
-                          borderRadius: "var(--radius-md)",
-                          backgroundColor: "var(--bg-code)",
-                          border: "1px solid var(--border-subtle)",
-                        }}
-                      >
-                        <div
-                          style={{
-                            fontSize: "0.74rem",
-                            fontWeight: 700,
-                            textTransform: "uppercase",
-                            letterSpacing: "0.05em",
-                            color: "var(--brand-primary)",
-                            marginBottom: "0.4rem",
-                          }}
-                        >
-                          Live Recursion Call Tree
-                        </div>
-                        {renderRecursionNode(recursionRoot)}
-                      </div>
-                    )}
 
                     {/* Helpful jump button only when no variables or structures are allocated yet */}
                     {linkedLists.length === 0 &&

@@ -515,3 +515,289 @@ export function buildRecursionTree(steps: TraceStep[], currentStepIdx: number): 
 
   return rootNode.children.length > 0 ? rootNode.children[0] : null;
 }
+
+// 6. 1D & 2D DP Table Model
+export interface DiagramDpCell {
+  row: number;
+  col: number;
+  value: string;
+  prevValue: string | null;
+  changed: boolean;
+  isCurrent: boolean;
+}
+
+export interface DiagramDpTable {
+  id: string;
+  name: string;
+  is2D: boolean;
+  rows: number;
+  cols: number;
+  cells: DiagramDpCell[][];
+  rowPointer?: { name: string; index: number };
+  colPointer?: { name: string; index: number };
+  changedSummary?: string;
+}
+
+const DP_VAR_PATTERN = /^(dp|memo|cache|tab|table|ways|cost|minCost|maxProfit|dist|f|grid|matrix|prefix|suffix)/i;
+
+/**
+ * Extracts 1D DP arrays (named dp/memo/table/etc.) and 2D matrices (list of lists)
+ * with cell-level mutation diffs against prevStep.
+ */
+export function extractDpTables(
+  step: TraceStep,
+  prevStep: TraceStep | null
+): DiagramDpTable[] {
+  const tables: DiagramDpTable[] = [];
+  const seenIds = new Set<string>();
+  const heap = step.heap ?? {};
+  const prevHeap = prevStep?.heap ?? {};
+
+  const frames = getRelevantFrames(step);
+  const topFrame = frames[0];
+  if (!topFrame) return tables;
+
+  // Gather scalar integer pointers from active frame for row/col highlighting
+  const intScalars = new Map<string, number>();
+  for (const [k, v] of topFrame.vars) {
+    if (v.t === "p" && /^-?\d+$/.test(v.r.trim())) {
+      intScalars.set(k, Number(v.r.trim()));
+    }
+  }
+
+  for (const frame of frames) {
+    for (const [name, val] of frame.vars) {
+      if (val.t !== "r" || seenIds.has(val.id)) continue;
+      const obj = heap[val.id];
+      if (!obj || obj.kind !== "list" || obj.items.length === 0) continue;
+
+      // Check if 2D matrix (items are refs to list objects)
+      const firstItem = obj.items[0];
+      const firstRowObj = firstItem?.t === "r" ? heap[firstItem.id] : null;
+      const is2D = Boolean(firstRowObj && firstRowObj.kind === "list");
+
+      if (!is2D && !DP_VAR_PATTERN.test(name)) continue;
+      seenIds.add(val.id);
+
+      const prevObj = prevHeap[val.id];
+
+      if (is2D) {
+        const maxRows = Math.min(obj.items.length, 10);
+        const cells: DiagramDpCell[][] = [];
+        let maxCols = 0;
+        let changedSummary: string | undefined;
+
+        const rowPtrName = ["i", "r", "row"].find((k) => intScalars.has(k));
+        const colPtrName = ["j", "c", "col", "w", "k"].find((k) => intScalars.has(k));
+        const rowPtrIdx = rowPtrName ? intScalars.get(rowPtrName)! : -1;
+        const colPtrIdx = colPtrName ? intScalars.get(colPtrName)! : -1;
+
+        for (let r = 0; r < maxRows; r++) {
+          const rowRef = obj.items[r];
+          const rowObj = rowRef?.t === "r" ? heap[rowRef.id] : null;
+          if (!rowObj || rowObj.kind !== "list") continue;
+
+          const prevRowRef =
+            prevObj && prevObj.kind === "list" ? prevObj.items[r] : undefined;
+          const prevRowObj =
+            prevRowRef?.t === "r" ? prevHeap[prevRowRef.id] : null;
+
+          const cols = Math.min(rowObj.items.length, 12);
+          maxCols = Math.max(maxCols, cols);
+          const rowCells: DiagramDpCell[] = [];
+          for (let c = 0; c < cols; c++) {
+            const curVal = traceValToString(rowObj.items[c], heap);
+            const prevVal =
+              prevRowObj && prevRowObj.kind === "list" && c < prevRowObj.items.length
+                ? traceValToString(prevRowObj.items[c], prevHeap)
+                : null;
+            const changed = prevStep !== null && prevVal !== null && prevVal !== curVal;
+            if (changed && !changedSummary) {
+              changedSummary = `${name}[${r}][${c}]: ${prevVal} → ${curVal}`;
+            }
+            rowCells.push({
+              row: r,
+              col: c,
+              value: curVal,
+              prevValue: prevVal,
+              changed,
+              isCurrent: r === rowPtrIdx && c === colPtrIdx,
+            });
+          }
+          cells.push(rowCells);
+        }
+
+        if (cells.length > 0 && maxCols > 0) {
+          tables.push({
+            id: val.id,
+            name,
+            is2D: true,
+            rows: cells.length,
+            cols: maxCols,
+            cells,
+            rowPointer: rowPtrName ? { name: rowPtrName, index: rowPtrIdx } : undefined,
+            colPointer: colPtrName ? { name: colPtrName, index: colPtrIdx } : undefined,
+            changedSummary,
+          });
+        }
+      } else {
+        // 1D DP Table
+        const cols = Math.min(obj.items.length, 16);
+        const colPtrName = ["i", "idx", "amount", "n", "k", "j"].find((k) => intScalars.has(k));
+        const colPtrIdx = colPtrName ? intScalars.get(colPtrName)! : -1;
+        let changedSummary: string | undefined;
+
+        const rowCells: DiagramDpCell[] = [];
+        for (let c = 0; c < cols; c++) {
+          const curVal = traceValToString(obj.items[c], heap);
+          const prevVal =
+            prevObj && prevObj.kind === "list" && c < prevObj.items.length
+              ? traceValToString(prevObj.items[c], prevHeap)
+              : null;
+          const changed = prevStep !== null && prevVal !== null && prevVal !== curVal;
+          if (changed && !changedSummary) {
+            changedSummary = `${name}[${c}]: ${prevVal} → ${curVal}`;
+          }
+          rowCells.push({
+            row: 0,
+            col: c,
+            value: curVal,
+            prevValue: prevVal,
+            changed,
+            isCurrent: c === colPtrIdx,
+          });
+        }
+        tables.push({
+          id: val.id,
+          name,
+          is2D: false,
+          rows: 1,
+          cols,
+          cells: [rowCells],
+          colPointer: colPtrName ? { name: colPtrName, index: colPtrIdx } : undefined,
+          changedSummary,
+        });
+      }
+    }
+  }
+
+  return tables;
+}
+
+// 7. Live RAM Snapshot: Stack Frames vs Heap Objects
+export interface MemoryStackVar {
+  name: string;
+  isRef: boolean;
+  refId?: string;
+  displayValue: string;
+  changed: boolean;
+}
+
+export interface MemoryStackFrame {
+  name: string;
+  line: number;
+  isActive: boolean;
+  returnValue?: string;
+  vars: MemoryStackVar[];
+}
+
+export interface MemoryHeapEntry {
+  id: string;
+  label: string;
+  kind: string;
+  preview: string;
+  mutated: boolean;
+  isNew: boolean;
+}
+
+export interface MemorySnapshot {
+  frames: MemoryStackFrame[];
+  heapEntries: MemoryHeapEntry[];
+}
+
+export function extractMemorySnapshot(
+  step: TraceStep,
+  prevStep: TraceStep | null
+): MemorySnapshot {
+  const heap = step.heap ?? {};
+  const prevHeap = prevStep?.heap ?? {};
+  const activeStack = step.stack.filter(
+    (f) => f.name !== "Global frame" && !COMPREHENSION_FRAMES.has(f.name)
+  );
+  const effectiveStack = activeStack.length > 0 ? activeStack : step.stack;
+  const prevTop = prevStep?.stack[prevStep.stack.length - 1];
+  const prevVarMap = new Map<string, TraceValue>(prevTop?.vars ?? []);
+
+  const reachableIds = new Map<string, string>();
+
+  const frames: MemoryStackFrame[] = [...effectiveStack].reverse().map((frame, idx) => {
+    const isActive = idx === 0;
+    const vars: MemoryStackVar[] = [];
+    for (const [k, v] of frame.vars) {
+      if (k.startsWith("__") || k === "self" || k === "this") continue;
+      if (v.t === "r") {
+        if (!reachableIds.has(v.id)) reachableIds.set(v.id, k);
+        const prevV = isActive ? prevVarMap.get(k) : undefined;
+        const changed = Boolean(isActive && prevStep && (!prevV || prevV.t !== "r" || prevV.id !== v.id));
+        vars.push({
+          name: k,
+          isRef: true,
+          refId: v.id,
+          displayValue: `@${v.id}`,
+          changed,
+        });
+      } else {
+        const prevV = isActive ? prevVarMap.get(k) : undefined;
+        const changed = Boolean(isActive && prevStep && (!prevV || prevV.t !== "p" || prevV.r !== v.r));
+        vars.push({
+          name: k,
+          isRef: false,
+          displayValue: v.r,
+          changed,
+        });
+      }
+    }
+    return {
+      name: frame.name,
+      line: frame.line,
+      isActive,
+      returnValue: isActive && step.event === "return" && frame.ret ? traceValToString(frame.ret, heap) : undefined,
+      vars,
+    };
+  });
+
+  const heapEntries: MemoryHeapEntry[] = [];
+  for (const [id, varLabel] of reachableIds.entries()) {
+    const obj = heap[id];
+    if (!obj) continue;
+    const curPreview = traceValToString({ t: "r", id }, heap);
+    const prevObj = prevHeap[id];
+    const prevPreview = prevObj ? traceValToString({ t: "r", id }, prevHeap) : null;
+    const isNew = prevStep !== null && !prevObj;
+    const mutated = prevStep !== null && prevPreview !== null && prevPreview !== curPreview;
+
+    let kindLabel: string = obj.kind;
+    if (obj.kind === "list") {
+      const firstRef = obj.items[0];
+      const nested = firstRef?.t === "r" && heap[firstRef.id]?.kind === "list";
+      kindLabel = nested ? `int[][] (${obj.len} rows)` : `Array[${obj.len}]`;
+    } else if (obj.kind === "dict") {
+      kindLabel = `HashMap (${obj.len})`;
+    } else if (obj.kind === "set" || obj.kind === "frozenset") {
+      kindLabel = `HashSet (${obj.len})`;
+    } else if (obj.kind === "object") {
+      kindLabel = obj.cls;
+    }
+
+    heapEntries.push({
+      id,
+      label: varLabel,
+      kind: kindLabel,
+      preview: curPreview.length > 64 ? `${curPreview.slice(0, 61)}…` : curPreview,
+      mutated,
+      isNew,
+    });
+  }
+
+  return { frames, heapEntries };
+}
