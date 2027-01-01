@@ -70,13 +70,17 @@ function StudentShell({
   const pathname = usePathname();
   const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
   const isIdeRoute = pathname.startsWith('/coding') || isPracticeIdePath(pathname);
-  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return !isIdeRoute;
-    const saved = window.localStorage.getItem('spura_sidebar_open');
-    if (saved === 'true') return true;
-    if (saved === 'false') return false;
-    return !isIdeRoute;
-  });
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(!isIdeRoute);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem('spura_sidebar_open');
+      if (saved === 'true') setSidebarOpen(true);
+      else if (saved === 'false') setSidebarOpen(false);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
   const toggleSidebar = () => {
     setSidebarOpen((prev) => {
       const next = !prev;
