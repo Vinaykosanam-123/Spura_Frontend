@@ -17,9 +17,11 @@ import {
 export default function BatchTable({
   batches,
   pricingPlans = [],
+  stacked = false,
 }: {
   batches: Batch[];
   pricingPlans?: PricingPlan[];
+  stacked?: boolean;
 }) {
   const router = useRouter();
   const activePlans = filterAllowedPricingPlans(pricingPlans);
@@ -355,7 +357,7 @@ export default function BatchTable({
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div className={stacked ? 'grid grid-cols-1 gap-3.5' : 'grid grid-cols-1 sm:grid-cols-2 gap-4'}>
         {activePlans.length > 0 ? (
           activePlans.map((p) => {
             const isMonthly = p.amountMinor === 75000 || p.accessMonthsDefault <= 1;

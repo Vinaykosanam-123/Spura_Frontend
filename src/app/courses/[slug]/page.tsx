@@ -216,7 +216,7 @@ export default async function CourseDetailPage({
           </div>
 
           {/* RIGHT STICKY ENROLLMENT & PRICING SIDEBAR */}
-          <aside id="enroll" className="lg:sticky lg:top-20 space-y-4">
+          <aside id="enroll" className="lg:sticky lg:top-24 space-y-4">
             <div className="overflow-hidden rounded-2xl border border-stone-200/90 dark:border-white/15 bg-white dark:bg-[#0D1117] shadow-lg">
               {/* Compact Cohort Visual Header */}
               <div className="relative bg-gradient-to-br from-[#0B1120] via-[#111827] to-[#1E1B4B] p-4 border-b border-white/10">
@@ -237,7 +237,7 @@ export default async function CourseDetailPage({
               </div>
 
               <div className="p-4 sm:p-5">
-                <BatchTable batches={course.batches} pricingPlans={course.pricingPlans} />
+                <BatchTable batches={course.batches} pricingPlans={course.pricingPlans} stacked />
 
                 {/* This Course Includes Checklist */}
                 <div className="mt-5 pt-4 border-t border-stone-200/80 dark:border-white/10">

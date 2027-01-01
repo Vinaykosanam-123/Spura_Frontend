@@ -44,16 +44,16 @@ export default function CourseCard({ course }: CourseCardProps) {
           {/* Center Banner Artwork */}
           <div className="relative z-10 my-auto pt-2">
             <p className="font-mono text-[10.5px] font-bold uppercase tracking-widest text-amber-400">
-              Java 21 · Visual DSA + Placements
+              SPURA Flagship Cohort
             </p>
-            <p className="mt-1 text-lg sm:text-xl font-extrabold tracking-tight text-white leading-tight line-clamp-2">
-              {course.title}
+            <p className="mt-1 text-xl sm:text-2xl font-extrabold tracking-tight text-white leading-tight">
+              Java 21 DSA &amp; Placements
             </p>
           </div>
 
-          {/* Bottom Tech Pills */}
-          <div className="relative z-10 flex flex-wrap items-center gap-1.5 pt-2">
-            {['Java 21', '480+ Problems', '2.5D Visualizer', 'Telugu + English'].map((tag) => (
+          {/* Bottom Tech Pills (single clean row) */}
+          <div className="relative z-10 flex items-center gap-1.5 pt-2 whitespace-nowrap overflow-hidden">
+            {['Java 21', '480+ Problems', 'Telugu + English'].map((tag) => (
               <span
                 key={tag}
                 className="rounded-md bg-white/10 backdrop-blur-xs border border-white/15 px-2 py-0.5 text-[10px] font-semibold text-slate-200"
@@ -92,7 +92,7 @@ export default function CourseCard({ course }: CourseCardProps) {
                         : 'bg-rose-500'
                   }`}
                 />
-                {course.level} → Advanced
+                <span className="capitalize">{course.level}</span> → Advanced
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
