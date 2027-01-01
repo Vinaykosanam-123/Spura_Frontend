@@ -10,9 +10,9 @@ import { GoogleOneTap } from '@/components/GoogleOneTap';
 import { api, AUTH_CHANGED_EVENT } from '@/lib/api';
 import type { User } from '@/lib/types';
 
-const STUDENT_PREFIXES = ['/my', '/practice', '/bank', '/contests', '/visualize'];
-// Routes that hard-require a session. /bank, /contests and /visualize are public
-// lead magnets for signed-out visitors and only switch to the student shell once signed in.
+const STUDENT_PREFIXES = ['/my', '/practice', '/bank', '/contests', '/visualize', '/courses', '/coding'];
+// Routes that hard-require a session. /bank, /contests, /visualize, /courses and /coding
+// switch to the student dashboard shell once signed in so students never get kicked out of their dashboard.
 const AUTH_REQUIRED_PREFIXES = ['/my', '/practice'];
 
 function matchesPrefix(path: string, prefixes: readonly string[]): boolean {
@@ -69,6 +69,25 @@ function StudentShell({
 }) {
   const pathname = usePathname();
   const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
+  const isIdeRoute = pathname.startsWith('/coding') || isPracticeIdePath(pathname);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return !isIdeRoute;
+    const saved = window.localStorage.getItem('spura_sidebar_open');
+    if (saved === 'true') return true;
+    if (saved === 'false') return false;
+    return !isIdeRoute;
+  });
+  const toggleSidebar = () => {
+    setSidebarOpen((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem('spura_sidebar_open', String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
   const menuOpen = openMenuPath === pathname;
   const setMenuOpen = (next: boolean) => setOpenMenuPath(next ? pathname : null);
   const linkCls = (active: boolean) =>
@@ -103,8 +122,20 @@ function StudentShell({
     <div className="min-h-screen flex flex-col bg-[#FAF9F6] dark:bg-[#090C10] text-stone-900 dark:text-slate-50">
       {/* Desktop top header (fixed to viewport) */}
       <header className="hidden md:block fixed top-0 left-0 right-0 z-50 border-b border-stone-200 dark:border-white/10 bg-white dark:bg-[#080B11]">
-        <nav className="px-6 h-16 flex items-center gap-4" aria-label="Brand">
-          <Link href="/" className="flex items-center gap-2.5 shrink-0" aria-label="SPURA home">
+        <nav className="px-4 h-16 flex items-center gap-3" aria-label="Brand">
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+            aria-expanded={sidebarOpen}
+            title={sidebarOpen ? 'Hide sidebar' : 'Show sidebar'}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-stone-200 dark:border-white/10 bg-stone-50 dark:bg-white/[0.04] text-stone-700 dark:text-slate-200 hover:border-amber-500/50 hover:text-amber-600 dark:hover:text-amber-400 transition-colors"
+          >
+            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+            </svg>
+          </button>
+          <Link href="/my" className="flex items-center gap-2.5 shrink-0" aria-label="SPURA Dashboard">
             <SpuraLogo size="md" />
           </Link>
           <div className="hidden lg:flex items-center gap-1 ml-4 pl-4 border-l border-stone-200 dark:border-white/10 text-xs font-medium">
@@ -192,7 +223,7 @@ function StudentShell({
       {/* Mobile top bar (fixed to viewport) */}
       <header className="md:hidden fixed top-0 left-0 right-0 z-50 border-b border-stone-200 dark:border-white/10 bg-white dark:bg-[#080B11]">
         <nav className="px-4 h-16 flex items-center" aria-label="Student">
-          <Link href="/" className="flex items-center gap-2" aria-label="SPURA home">
+          <Link href="/my" className="flex items-center gap-2" aria-label="SPURA Dashboard">
             <SpuraLogo size="sm" />
           </Link>
           <div className="flex-1" />
@@ -282,8 +313,13 @@ function StudentShell({
             </div>
           </div>
         )}
-        {/* Desktop left sidebar (fixed to viewport so it never scrolls with page content) */}
-        <aside className="hidden md:flex md:fixed md:top-16 md:left-0 md:bottom-0 md:z-40 w-60 shrink-0 flex-col border-r border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] p-4 gap-1 overflow-y-auto">
+        {/* Desktop left sidebar (collapsible via top-left toggle so students can expand/collapse anytime) */}
+        <aside
+          aria-hidden={!sidebarOpen}
+          className={`hidden md:flex md:fixed md:top-16 md:left-0 md:bottom-0 md:z-40 w-60 shrink-0 flex-col border-r border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] p-4 gap-1 overflow-y-auto transition-transform duration-200 ease-out ${
+            sidebarOpen ? 'translate-x-0' : '-translate-x-full pointer-events-none'
+          }`}
+        >
           <nav className="flex flex-col gap-1" aria-label="Student">
             {TABS.map((t) => (
               <Link
@@ -318,7 +354,13 @@ function StudentShell({
             )}
           </div>
         </aside>
-        <div className="flex-1 flex flex-col min-w-0 md:pl-60">{children}</div>
+        <div
+          className={`flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ease-out ${
+            sidebarOpen ? 'md:pl-60' : 'md:pl-0'
+          }`}
+        >
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -740,14 +782,12 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
     };
   }, [pathname, router]);
 
-  // Signed-out visitors on public lead-magnet routes (/visualize, /bank, /contests)
-  // get the marketing chrome instead of the student sidebar.
-  // Full-screen LeetCode-style IDE routes (/coding and /practice/[questionId]) always render full-width without the 240px sidebar.
+  // Keep logged-in students inside the collapsible StudentShell dashboard across all learning routes
+  // (/my, /courses, /coding, /visualize, /bank, /contests, /practice) so they are never kicked outside.
   const fullScreenIde = pathname.startsWith('/coding') || isPracticeIdePath(pathname);
   const useStudentShell =
-    !fullScreenIde &&
     isStudentPath(pathname) &&
-    (isAuthRequiredPath(pathname) || !authChecked || Boolean(user));
+    (isAuthRequiredPath(pathname) || Boolean(user));
 
   if (useStudentShell) {
     return (
