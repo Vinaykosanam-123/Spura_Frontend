@@ -1,7 +1,32 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+
+const REVISE_KEY = 'spura_revise_bookmarks';
+
+function readReviseSet(): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(REVISE_KEY) || '[]');
+    return new Set(Array.isArray(parsed) ? parsed : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function toggleReviseId(id: string): boolean {
+  const set = readReviseSet();
+  const next = !set.has(id);
+  if (next) set.add(id);
+  else set.delete(id);
+  try {
+    window.localStorage.setItem(REVISE_KEY, JSON.stringify([...set]));
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
 
 export type BankRowQ = {
   id: string;
@@ -39,6 +64,12 @@ function FreqBars({ value }: { value: number }) {
 
 export default function BankRow({ q }: { q: BankRowQ }) {
   const [expanded, setExpanded] = useState(false);
+  const [bookmarked, setBookmarked] = useState(false);
+
+  useEffect(() => {
+    setBookmarked(readReviseSet().has(q.id));
+  }, [q.id]);
+
   const shown = expanded ? q.companies : q.companies.slice(0, 3);
   const hidden = q.companies.length - shown.length;
   return (
@@ -47,6 +78,17 @@ export default function BankRow({ q }: { q: BankRowQ }) {
         <span className={`w-5 shrink-0 text-center text-[15px] font-bold ${q.solved ? 'text-emerald-500 dark:text-emerald-400' : 'text-stone-400'}`} aria-label={q.solved ? 'Solved' : 'Not solved'}>
           {q.solved ? '✓' : ''}
         </span>
+        <button
+          type="button"
+          onClick={() => setBookmarked(toggleReviseId(q.id))}
+          aria-label={bookmarked ? 'Remove from Revise list' : 'Bookmark for Revision'}
+          title={bookmarked ? 'Saved for revision' : 'Save for revision'}
+          className={`shrink-0 text-sm transition-colors ${
+            bookmarked ? 'text-amber-500' : 'text-stone-300 dark:text-slate-600 hover:text-amber-400'
+          }`}
+        >
+          {bookmarked ? '★' : '☆'}
+        </button>
         <Link
           href={`/practice/${q.id}?title=${encodeURIComponent(q.title)}`}
           className="flex-1 min-w-0 text-[14px] sm:text-[15px] font-medium text-stone-900 dark:text-stone-100 truncate hover:text-amber-500 dark:hover:text-amber-400 transition-colors"

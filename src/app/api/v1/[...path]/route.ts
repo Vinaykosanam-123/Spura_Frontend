@@ -109,7 +109,13 @@ async function handleProxy(
   const location = upstreamRes.headers.get("location");
   if (location) responseHeaders.set("location", location);
   const cacheControl = upstreamRes.headers.get("cache-control");
-  responseHeaders.set("cache-control", cacheControl || "no-store");
+  const isPublicCatalogGet = req.method === "GET" && subPath.startsWith("catalog/");
+  responseHeaders.set(
+    "cache-control",
+    isPublicCatalogGet
+      ? "public, s-maxage=60, stale-while-revalidate=300"
+      : cacheControl || "no-store"
+  );
 
   // Forward all Set-Cookie headers while stripping upstream Domain attributes so
   // first-party SameSite=Lax cookies bind cleanly to the frontend host.

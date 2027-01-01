@@ -68,6 +68,9 @@ async function run() {
   // SUITE 1: Public Routes, Brand & Policy Hygiene
   // -------------------------------------------------------------------------
   const publicRoutes = [
+    "/",
+    "/courses",
+    "/notes",
     "/login",
     "/register",
     "/auth/reset-password",
@@ -112,14 +115,14 @@ async function run() {
     return "All core security headers present";
   });
 
-  await check("2. Security", "App routes (/, /courses, /visualize, /coding, /my, /admin, /studio) redirect unauthenticated users to /login", async () => {
-    for (const p of ["/", "/courses", "/visualize", "/coding", "/my", "/admin", "/studio"]) {
+  await check("2. Security", "Gated learning/admin routes (/visualize, /coding, /my, /admin, /studio) redirect unauthenticated users to /login", async () => {
+    for (const p of ["/visualize", "/coding", "/my", "/admin", "/studio"]) {
       const { res } = await fetchUrl(p);
       assert.ok(res.status === 307 || res.status === 302, `${p} expected redirect, got ${res.status}`);
       const loc = res.headers.get("location") || "";
       assert.ok(loc.includes("/login"), `${p} redirected to unexpected target: ${loc}`);
     }
-    return "307 -> /login enforced across all gated app routes";
+    return "307 -> /login enforced across all gated routes";
   });
 
   await check("2. Security", "Protected API endpoints reject unauthenticated callers with 401", async () => {

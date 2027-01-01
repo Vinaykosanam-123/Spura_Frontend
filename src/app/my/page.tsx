@@ -155,7 +155,40 @@ export default async function Dashboard() {
             </p>
           )}
         </div>
-        <StreakBadge />
+        <StreakBadge
+          submissionDates={(data.submissions ?? []).map((s) => s.createdAt).filter(Boolean)}
+        />
+      </div>
+
+      {/* Problem of the Day (POTD) + Quick Revision Strip */}
+      <div className="mt-5 rounded-2xl border border-amber-500/30 bg-gradient-to-r from-amber-500/[0.08] via-transparent to-indigo-500/[0.06] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-amber-500 text-stone-950 text-xs font-extrabold">
+            ⚡
+          </span>
+          <div className="min-w-0">
+            <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-amber-700 dark:text-amber-400">
+              Problem of the Day · Keep Your Streak Alive
+            </p>
+            <p className="text-sm font-bold text-stone-900 dark:text-white truncate">
+              Practice Binary Search / Two Sum in Java 21 + 2.5D Live Visualizer
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <Link
+            href="/notes"
+            className="h-9 inline-flex items-center rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#0D1117] px-3.5 text-xs font-bold text-stone-800 dark:text-slate-200 hover:border-amber-500 transition-colors"
+          >
+            Java 21 Cheatsheets
+          </Link>
+          <Link
+            href="/coding"
+            className="h-9 inline-flex items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-4 text-xs font-extrabold text-stone-950 transition-colors"
+          >
+            Solve Today&apos;s Problem →
+          </Link>
+        </div>
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px] items-start">

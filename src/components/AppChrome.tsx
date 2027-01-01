@@ -6,11 +6,12 @@ import { useEffect, useState } from 'react';
 import ThemeToggle from '@/components/ThemeToggle';
 import LogoutButton from '@/components/LogoutButton';
 import SpuraLogo from '@/components/SpuraLogo';
+import CommandPalette from '@/components/CommandPalette';
 import { GoogleOneTap } from '@/components/GoogleOneTap';
 import { api, AUTH_CHANGED_EVENT } from '@/lib/api';
 import type { User } from '@/lib/types';
 
-const STUDENT_PREFIXES = ['/my', '/practice', '/bank', '/contests', '/visualize', '/courses', '/coding'];
+const STUDENT_PREFIXES = ['/my', '/practice', '/bank', '/contests', '/visualize', '/courses', '/coding', '/notes'];
 // Routes that hard-require a session. /bank, /contests, /visualize, /courses and /coding
 // switch to the student dashboard shell once signed in so students never get kicked out of their dashboard.
 const AUTH_REQUIRED_PREFIXES = ['/my', '/practice'];
@@ -37,6 +38,8 @@ const TABS = [
   { href: '/my/live', label: 'Live & Recordings', match: ['/my/live', '/my/recordings'] },
   { href: '/bank', label: 'Practice & 450+ Sheet', match: ['/practice', '/bank', '/contests'] },
   { href: '/visualize', label: 'DSA Visualizers', match: ['/visualize'] },
+  { href: '/notes', label: 'Java 21 Cheatsheets', match: ['/notes'] },
+  { href: '/my/certificate', label: 'Certificate', match: ['/my/certificate'] },
   { href: '/my/orders', label: 'Orders & Billing', match: ['/my/orders'] },
   { href: '/my/settings', label: 'Settings', match: ['/my/settings'] },
   { href: '/my/feedback', label: 'Support & Feedback', match: ['/my/feedback'] },
@@ -183,6 +186,7 @@ function StudentShell({
             </Link>
           </div>
           <div className="flex-1" />
+          <CommandPalette />
           <ThemeToggle />
           {user ? (
             <div className="flex items-center gap-2.5 ml-2 pl-2 border-l border-stone-200 dark:border-white/10">
@@ -231,6 +235,7 @@ function StudentShell({
             <SpuraLogo size="sm" />
           </Link>
           <div className="flex-1" />
+          <CommandPalette />
           <ThemeToggle />
           <button
             onClick={() => setMenuOpen(true)}

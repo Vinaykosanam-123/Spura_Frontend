@@ -15,6 +15,10 @@ export async function proxy(req: NextRequest) {
   const fullPath = `${pathname}${search}`;
   const isAuthPage = pathname === '/login' || pathname === '/register';
   const isPublicRoute =
+    pathname === '/' ||
+    pathname === '/courses' ||
+    pathname.startsWith('/courses/') ||
+    pathname === '/notes' ||
     pathname.startsWith('/auth/') ||
     pathname === '/contact' ||
     pathname === '/privacy' ||

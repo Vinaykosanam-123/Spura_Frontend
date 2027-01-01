@@ -276,6 +276,25 @@ export default async function CourseDetailPage({
           </aside>
         </div>
       </div>
+
+      {/* Sticky Mobile Bottom Enroll Bar (so phone visitors never have to scroll past 8 modules) */}
+      <div className="lg:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-stone-200 dark:border-white/15 bg-white/95 dark:bg-[#080B11]/95 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-3 shadow-2xl">
+        <div className="min-w-0">
+          <div className="flex items-baseline gap-2">
+            <span className="text-lg font-extrabold text-stone-950 dark:text-white">₹2,399</span>
+            <span className="text-xs line-through text-stone-400">₹5,999</span>
+          </div>
+          <p className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+            1-Yr Access · or ₹750/mo
+          </p>
+        </div>
+        <a
+          href="#enroll"
+          className="shrink-0 inline-flex h-10 items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-5 text-xs font-extrabold text-stone-950 shadow-sm transition-colors"
+        >
+          Enroll Now →
+        </a>
+      </div>
     </main>
   );
 }
