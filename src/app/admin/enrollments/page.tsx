@@ -15,6 +15,7 @@ function EnrollInner() {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [batchId, setBatchId] = useState(sp.get('batchId') ?? '');
   const [userId, setUserId] = useState('');
+  const [durationMonths, setDurationMonths] = useState<'1' | '12'>('1');
   const [stateFilter, setStateFilter] = useState('');
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
@@ -74,20 +75,47 @@ function EnrollInner() {
     };
   }, [batchId, stateFilter]);
 
+  const computeExpiryIso = (months: number) => {
+    const d = new Date();
+    d.setMonth(d.getMonth() + months);
+    return d.toISOString();
+  };
+
   const enroll = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setOk('');
     setBusy(true);
     try {
-      const { enrollment } = await api.enrollUser(batchId, { userId, state: 'active' });
-      setOk(`201 enrolled: ${enrollment.id} (state ${enrollment.state})`);
+      const months = Number(durationMonths) === 12 ? 12 : 1;
+      const accessExpiresAt = computeExpiryIso(months);
+      const { enrollment } = await api.enrollUser(batchId, {
+        userId,
+        state: 'active',
+        accessExpiresAt,
+      });
+      setOk(
+        `Enrolled (${months === 1 ? '1 Month — ₹750' : '12 Months — ₹2,399'}) · Expires ${formatDate(enrollment.accessExpiresAt)}`,
+      );
       if (users.length === 0) setUserId('');
       await load();
     } catch (e: unknown) {
       setError(apiErr(e));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const upgradeToOneYear = async (enrollmentId: string) => {
+    setError('');
+    setOk('');
+    try {
+      const accessExpiresAt = computeExpiryIso(12);
+      await api.updateEnrollment(enrollmentId, { state: 'active', accessExpiresAt });
+      setOk(`Upgraded enrollment to 12-month access (expires ${formatDate(accessExpiresAt)})`);
+      await load();
+    } catch (e: unknown) {
+      setError(apiErr(e));
     }
   };
 
@@ -142,7 +170,20 @@ function EnrollInner() {
               <input id="user" required value={userId} onChange={(e) => setUserId(e.target.value)} className={inputCls} placeholder="user uuid from Users tab or /auth/me" />
             )}
           </Field>
-          <p className="text-xs text-stone-500">State is set to <code>active</code> (12-month access from activation).</p>
+          <Field label="Access Duration" htmlFor="duration">
+            <select
+              id="duration"
+              value={durationMonths}
+              onChange={(e) => setDurationMonths(e.target.value as '1' | '12')}
+              className={inputCls}
+            >
+              <option value="1">1 Month (₹750 Monthly / Manual UPI)</option>
+              <option value="12">12 Months / 1 Year (₹2,399 Full Cohort)</option>
+            </select>
+          </Field>
+          <p className="text-xs text-stone-500">
+            State is set to <code>active</code> with automatic expiry in {durationMonths === '1' ? '1 month' : '12 months'}.
+          </p>
         </AdminForm>
 
         <section className="card-calm rounded-2xl p-6">
@@ -181,22 +222,31 @@ function EnrollInner() {
                     </p>
                     <p className="text-xs text-stone-400 font-mono">{enr.id}</p>
                   </div>
-                  <select
-                    value={enr.state}
-                    onChange={(e) =>
-                      updateState(
-                        enr.id,
-                        e.target.value as 'pending' | 'active' | 'cancelled' | 'completed',
-                      )
-                    }
-                    aria-label={`State for enrollment ${enr.id}`}
-                    className="px-2.5 py-1 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs"
-                  >
-                    <option value="active">active</option>
-                    <option value="pending">pending</option>
-                    <option value="cancelled">cancelled</option>
-                    <option value="completed">completed</option>
-                  </select>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => upgradeToOneYear(enr.id)}
+                      className="px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500 hover:text-stone-950 text-xs font-semibold text-amber-700 dark:text-amber-300 transition-colors"
+                    >
+                      Upgrade 1 Yr
+                    </button>
+                    <select
+                      value={enr.state}
+                      onChange={(e) =>
+                        updateState(
+                          enr.id,
+                          e.target.value as 'pending' | 'active' | 'cancelled' | 'completed',
+                        )
+                      }
+                      aria-label={`State for enrollment ${enr.id}`}
+                      className="px-2.5 py-1 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs"
+                    >
+                      <option value="active">active</option>
+                      <option value="pending">pending</option>
+                      <option value="cancelled">cancelled</option>
+                      <option value="completed">completed</option>
+                    </select>
+                  </div>
                 </li>
               ))}
             </ul>
