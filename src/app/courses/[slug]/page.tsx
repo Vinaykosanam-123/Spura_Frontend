@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import BatchTable from '@/components/BatchTable';
+import { CourseFaqAccordion, CourseSyllabusAccordion } from '@/components/CourseAccordions';
 import type { CourseDetail } from '@/lib/types';
 import { courseDurationLabel } from '@/lib/format';
 
@@ -29,7 +30,6 @@ async function getCourse(slug: string): Promise<CourseDetail | null> {
   if (res.status === 404) return null;
   if (!res.ok) throw new Error(`${res.status} ${(await res.text()).slice(0, 200)}`);
   const data = await res.json();
-  // Backend returns { course, batches, pricingPlans }; tolerate bare-course shape too
   if (data && data.course) {
     return {
       course: data.course,
@@ -79,84 +79,203 @@ export default async function CourseDetailPage({
   }
 
   return (
-    <main className="max-w-4xl mx-auto px-4 sm:px-6 py-12">
-      <Link href="/courses" className="text-sm text-stone-500 dark:text-slate-400 hover:text-amber-400">
-        ← Back to catalog
-      </Link>
+    <main className="pb-16">
+      {/* 1. Full-Width Obsidian-Gold Course Hero Banner (high contrast in both Light & Dark modes) */}
+      <section className="relative overflow-hidden border-b border-white/10 bg-gradient-to-br from-[#070B14] via-[#0D1322] to-[#17122B] text-white">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-20"
+          style={{
+            backgroundImage: 'radial-gradient(#94a3b8 1px, transparent 1px)',
+            backgroundSize: '20px 20px',
+          }}
+        />
+        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-12">
+          <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-slate-400">
+            <Link href="/" className="hover:text-amber-400 transition-colors">SPURA</Link>
+            <span>›</span>
+            <Link href="/courses" className="hover:text-amber-400 transition-colors">Courses</Link>
+            <span>›</span>
+            <span className="text-slate-200 truncate">{course.course.title}</span>
+          </nav>
 
-      <div className="mt-4 flex items-start gap-3 flex-wrap">
-        <h1 className="text-3xl font-bold text-stone-900 dark:text-stone-100">{course.course.title}</h1>
-        <span className="inline-flex items-center px-2.5 py-1 rounded-xl text-xs font-semibold capitalize bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-          {course.course.level} · {courseDurationLabel(course.course)}
-        </span>
-      </div>
-      <p className="mt-3 text-stone-600 dark:text-stone-400 leading-relaxed">{course.course.description}</p>
+          <div className="mt-4 max-w-3xl">
+            <div className="flex flex-wrap items-center gap-2 mb-3">
+              <span className="inline-flex items-center rounded-md bg-amber-500 px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wide text-slate-950">
+                Batch 2.0 Live
+              </span>
+              <span className="inline-flex items-center rounded-md bg-white/10 border border-white/15 px-2.5 py-0.5 text-[11px] font-semibold text-slate-200 capitalize">
+                {course.course.level} → Advanced
+              </span>
+              <span className="inline-flex items-center rounded-md bg-emerald-500/20 border border-emerald-400/30 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-300">
+                Java 21 · Telugu + English
+              </span>
+            </div>
 
-      {/* Language Clarity Banner */}
-      <div
-        className="mt-6 rounded-2xl border border-amber-500/30 bg-amber-500/[0.08] p-4"
-        aria-label="Language and teaching medium"
-      >
-        <p className="text-xs font-bold uppercase tracking-wide text-amber-700 dark:text-amber-300">
-          Teaching Medium &amp; Primary Language
-        </p>
-        <p className="mt-1 text-sm text-stone-800 dark:text-stone-200">
-          <strong>Java-first</strong> DSA &amp; placement code in English ·{' '}
-          <strong>Telugu + English</strong> live explanations and memory walkthroughs.
-        </p>
-      </div>
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight text-white">
+              {course.course.title}
+            </h1>
+            <p className="mt-3 text-sm sm:text-base text-slate-300 leading-relaxed">
+              {course.course.description}
+            </p>
 
-      {/* Value & Trust Highlights */}
-      <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3" aria-label="Cohort highlights">
-        {[
-          { label: '100+ Live Hours', sub: 'Interactive evening classes' },
-          { label: '12-Month Replays', sub: '1080p HD on-demand access' },
-          { label: '450+ OA Sheet', sub: 'Company tracks + auto-judge' },
-          { label: '7-Day Refund', sub: 'Transparent refund guarantee' },
-        ].map((item) => (
-          <div
-            key={item.label}
-            className="rounded-xl border border-stone-200 dark:border-white/10 bg-white dark:bg-[#0F1319] p-3.5"
-          >
-            <p className="text-sm font-bold text-stone-900 dark:text-stone-100">{item.label}</p>
-            <p className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">{item.sub}</p>
+            <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-slate-300">
+              <span>
+                Mentored by <strong className="text-white">SPURA Team</strong>
+              </span>
+              <span>·</span>
+              <span>{courseDurationLabel(course.course)} · 100+ Live Hours</span>
+              <span>·</span>
+              <span>12-Month 1080p HD Replays</span>
+              <span>·</span>
+              <span className="text-amber-300 font-semibold">7-Day Refund Policy</span>
+            </div>
           </div>
-        ))}
+        </div>
+      </section>
+
+      {/* 2. 2-Column Body: Rich Left Curriculum & FAQs + Sticky Right Enroll & Pricing Sidebar */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 lg:pt-10">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px] gap-8 items-start">
+          {/* LEFT COLUMN */}
+          <div className="space-y-8 min-w-0">
+            {/* Value & Trust Highlights */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" aria-label="Cohort highlights">
+              {[
+                { label: '100+ Live Hours', sub: 'Interactive evening classes' },
+                { label: '12-Month Replays', sub: '1080p HD on-demand access' },
+                { label: '480+ OA Sheet', sub: 'Company tracks + auto-judge' },
+                { label: '7-Day Refund', sub: 'Transparent guarantee' },
+              ].map((item) => (
+                <div
+                  key={item.label}
+                  className="rounded-xl border border-stone-200/90 dark:border-white/10 bg-white dark:bg-[#0D1117] p-3.5 shadow-xs"
+                >
+                  <p className="text-sm font-bold text-stone-950 dark:text-white">{item.label}</p>
+                  <p className="mt-0.5 text-xs text-stone-500 dark:text-slate-400">{item.sub}</p>
+                </div>
+              ))}
+            </div>
+
+            {/* What you'll learn — 2-Column Checkmark Card */}
+            <section
+              aria-label="What you will learn"
+              className="rounded-2xl border border-stone-200/90 dark:border-white/10 bg-white dark:bg-[#0D1117] p-5 sm:p-6 shadow-xs"
+            >
+              <h2 className="text-xl font-bold tracking-tight text-stone-950 dark:text-white mb-4">
+                What you&apos;ll learn
+              </h2>
+              {outcomes.length === 0 ? (
+                <p className="text-sm text-stone-500">Outcomes will be listed here.</p>
+              ) : (
+                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-[13.5px] text-stone-700 dark:text-slate-300">
+                  {outcomes.map((o: string, i: number) => (
+                    <li key={i} className="flex items-start gap-2.5">
+                      <span
+                        aria-hidden="true"
+                        className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-500/15 text-[11px] font-extrabold text-amber-700 dark:text-amber-300"
+                      >
+                        ✓
+                      </span>
+                      <span className="leading-snug">{o}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+
+            {/* Interactive 16-Week Syllabus Accordion */}
+            <CourseSyllabusAccordion />
+
+            {/* Prerequisites / Who this is for */}
+            <section
+              aria-label="Prerequisites"
+              className="rounded-2xl border border-stone-200/90 dark:border-white/10 bg-white dark:bg-[#0D1117] p-5 sm:p-6 shadow-xs"
+            >
+              <h2 className="text-xl font-bold tracking-tight text-stone-950 dark:text-white mb-3">
+                Requirements &amp; Who This Is For
+              </h2>
+              <ul className="space-y-2 text-[13.5px] text-stone-700 dark:text-slate-300">
+                <li className="flex items-start gap-2.5">
+                  <span aria-hidden="true" className="text-amber-500 font-bold">•</span>
+                  <span>No prior DSA or competitive programming background required — we start from Java 21 fundamentals.</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span aria-hidden="true" className="text-amber-500 font-bold">•</span>
+                  <span>Ideal for 2nd/3rd/4th year engineering students and freshers preparing for product-company coding rounds &amp; OAs.</span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span aria-hidden="true" className="text-amber-500 font-bold">•</span>
+                  <span>Just a laptop + 1.5 hours of daily practice using SPURA&apos;s built-in compiler &amp; 2.5D visualizers.</span>
+                </li>
+              </ul>
+            </section>
+
+            {/* Student FAQs Accordion */}
+            <CourseFaqAccordion />
+          </div>
+
+          {/* RIGHT STICKY ENROLLMENT & PRICING SIDEBAR */}
+          <aside id="enroll" className="lg:sticky lg:top-20 space-y-4">
+            <div className="overflow-hidden rounded-2xl border border-stone-200/90 dark:border-white/15 bg-white dark:bg-[#0D1117] shadow-lg">
+              {/* Compact Cohort Visual Header */}
+              <div className="relative bg-gradient-to-br from-[#0B1120] via-[#111827] to-[#1E1B4B] p-4 border-b border-white/10">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center rounded-md bg-rose-600 px-2 py-0.5 text-[10.5px] font-extrabold uppercase text-white">
+                    Early Bird · 60% OFF
+                  </span>
+                  <span className="font-mono text-[11px] font-bold text-amber-300">
+                    ₹2,399 / ₹750 mo
+                  </span>
+                </div>
+                <p className="mt-2 text-sm font-bold text-white">
+                  Instant Razorpay Activation
+                </p>
+                <p className="text-xs text-slate-300">
+                  Choose Full 1-Year Cohort (₹2,399) or 1-Month Plan (₹750) below.
+                </p>
+              </div>
+
+              <div className="p-4 sm:p-5">
+                <BatchTable batches={course.batches} pricingPlans={course.pricingPlans} />
+
+                {/* This Course Includes Checklist */}
+                <div className="mt-5 pt-4 border-t border-stone-200/80 dark:border-white/10">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-stone-700 dark:text-slate-300 mb-2.5">
+                    This cohort includes
+                  </p>
+                  <ul className="space-y-2 text-xs text-stone-600 dark:text-slate-300">
+                    {[
+                      '100+ Live Telugu & English Evening Classes',
+                      '12-Month 1080p HD Recording Replays (₹2,399 plan)',
+                      '14-Chapter 2.5D Visual Lab (EN + Tenglish)',
+                      'Java 21 Live Diagrammatic Compiler',
+                      '480+ Company-Tagged OA Sheet & Weekly Contests',
+                      'Verified GST Invoice & Completion Certificate',
+                    ].map((perk) => (
+                      <li key={perk} className="flex items-center gap-2">
+                        <span aria-hidden="true" className="text-emerald-500 font-bold">✓</span>
+                        <span>{perk}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                <p className="mt-4 pt-3 border-t border-stone-200/80 dark:border-white/10 text-xs text-stone-500 dark:text-slate-400">
+                  View your{' '}
+                  <Link href="/my/orders" className="underline underline-offset-4 hover:text-stone-900 dark:hover:text-white">
+                    orders &amp; invoices
+                  </Link>
+                  {' · '}
+                  <Link href="/refund-policy" className="underline underline-offset-4 hover:text-stone-900 dark:hover:text-white">
+                    7-day refund policy
+                  </Link>
+                </p>
+              </div>
+            </div>
+          </aside>
+        </div>
       </div>
-
-      <section className="mt-8" aria-label="What you will learn">
-        <h2 className="text-xl font-semibold text-stone-900 dark:text-stone-100 mb-3">
-          What you&apos;ll learn
-        </h2>
-        {outcomes.length === 0 ? (
-          <p className="text-stone-500">Outcomes will be listed here.</p>
-        ) : (
-          <ul className="list-disc pl-5 space-y-1.5 text-stone-700 dark:text-stone-300">
-            {outcomes.map((o: string, i: number) => (
-              <li key={i}>{o}</li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section id="enroll" className="mt-8" aria-label="Choose payment option">
-        <h2 className="text-xl font-semibold text-stone-900 dark:text-stone-100 mb-3">
-          Enroll Now
-        </h2>
-
-        <BatchTable batches={course.batches} pricingPlans={course.pricingPlans} />
-        <p className="mt-4 text-sm text-stone-500 dark:text-stone-400">
-          View your{' '}
-          <Link href="/my/orders" className="underline underline-offset-4 hover:text-stone-900 dark:hover:text-white">
-            orders and invoices
-          </Link>
-          , or read our{' '}
-          <Link href="/refund-policy" className="underline underline-offset-4 hover:text-stone-900 dark:hover:text-white">
-            7-day refund policy
-          </Link>
-          .
-        </p>
-      </section>
     </main>
   );
 }
