@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import type { HeapObject, TraceStep, TraceValue } from '@/lib/trace/types';
+import { useVisualLang, type VisualLang } from '@/lib/visual-lang';
 
 interface ExecutionStepInspectorProps {
   sourceCode: string;
@@ -279,8 +280,10 @@ function buildLiveNarration(
   scalarMap: Map<string, ScalarItem>,
   arrayMap: Map<string, ArrayLookup>,
   changes: string[],
+  lang: VisualLang,
 ): LiveNarration {
   const line = activeLine.trim();
+  const te = lang === 'tenglish';
 
   // 1. Midpoint calculation: int mid = s + (e - s) / 2  OR  mid = (l + r) / 2
   const midDiffMatch = line.match(
@@ -300,12 +303,16 @@ function buildLiveNarration(
       const firstArr = Array.from(arrayMap.values())[0];
       const elemNote =
         firstArr && midVal >= 0 && midVal < firstArr.items.length
-          ? `Checking middle element ${firstArr.name}[${midVal}] = ${firstArr.items[midVal]}`
-          : `Middle index is ${midVal}`;
+          ? te
+            ? `Middle element ${firstArr.name}[${midVal}] = ${firstArr.items[midVal]} ni check chestunnam.`
+            : `Checking middle element ${firstArr.name}[${midVal}] = ${firstArr.items[midVal]}.`
+          : te
+            ? `Middle index ${midVal} vachindi.`
+            : `Middle index is ${midVal}.`;
       return {
-        tag: 'CALCULATE MID',
+        tag: 'FIND MIDDLE',
         tone: 'amber',
-        headline: `Compute midpoint ${mName} = ${midVal}`,
+        headline: te ? `Middle index ${mName} = ${midVal} calculate chesam` : `Find middle index ${mName} = ${midVal}`,
         formula: midDiffMatch
           ? `${mName} = ${loName}(${lo}) + (${hiName}(${hi}) − ${loName}(${lo})) / 2 = ${midVal}`
           : `${mName} = (${loName}(${lo}) + ${hiName}(${hi})) / 2 = ${midVal}`,
@@ -322,14 +329,22 @@ function buildLiveNarration(
     const valStr = resolved ? resolved.value : expr;
     const isNotFound = valStr === '-1' || valStr === 'false' || valStr === 'null';
     return {
-      tag: 'RETURN',
+      tag: 'RESULT',
       tone: isNotFound ? 'rose' : 'emerald',
       headline: isNotFound
-        ? `Returning ${valStr} (not found)`
-        : `Returning ${expr === valStr ? valStr : `${expr} = ${valStr}`} ✓`,
+        ? te
+          ? `Dorakaledu → ${valStr} return chestunnam`
+          : `Not found → returning ${valStr}`
+        : te
+          ? `Answer dorikindi: ${expr === valStr ? valStr : `${expr} = ${valStr}`} ✓`
+          : `Answer found: ${expr === valStr ? valStr : `${expr} = ${valStr}`} ✓`,
       why: isNotFound
-        ? 'Search space exhausted without finding a match.'
-        : 'Answer found — exiting function immediately.',
+        ? te
+          ? 'Motham range check chesam, match dorakaledu.'
+          : 'Checked the full range without finding a match.'
+        : te
+          ? 'Exact answer dorikindi — function ikkade finish avutundi!'
+          : 'Exact answer found — returning immediately!',
     };
   }
 
@@ -362,29 +377,45 @@ function buildLiveNarration(
         if (isWhile) {
           why =
             passed === true
-              ? `Window [${lhs.value}..${rhs.value}] is still active — entering loop body.`
-              : `Pointers crossed (${lhs.value} > ${rhs.value}) — stopping loop.`;
+              ? te
+                ? `Range [${lhs.value}..${rhs.value}] inka active ga undi — loop loki veltunnam.`
+                : `Window [${lhs.value}..${rhs.value}] is still active — entering loop.`
+              : te
+                ? `Pointers cross ayyayi (${lhs.value} > ${rhs.value}) — loop ikkade aagutundi.`
+                : `Pointers crossed (${lhs.value} > ${rhs.value}) — stopping loop.`;
         } else if (op === '==') {
           why =
             passed === true
-              ? `Exact match! ${lhs.label} equals ${rhs.value}.`
-              : `${lhs.value} ≠ ${rhs.value} — not a match yet, checking next branch.`;
+              ? te
+                ? `Exact match! ${lhs.label} (${lhs.value}) == ${rhs.value} ✓`
+                : `Exact match! ${lhs.label} equals ${rhs.value}.`
+              : te
+                ? `${lhs.value} ≠ ${rhs.value} — match kaledu, next condition check chestunnam.`
+                : `${lhs.value} ≠ ${rhs.value} — not a match yet, checking next branch.`;
         } else if (op === '<') {
           why =
             passed === true
-              ? `${lhs.value} is smaller than ${rhs.value} → target must be to the RIGHT.`
-              : `${lhs.value} is not smaller than ${rhs.value} → checking the LEFT side.`;
+              ? te
+                ? `${lhs.value} chinnadi, ${rhs.value} peddadi → target RIGHT side lo undali!`
+                : `${lhs.value} is smaller than ${rhs.value} → target must be to the RIGHT.`
+              : te
+                ? `${lhs.value} chinnadi kadu → LEFT side check chestunnam.`
+                : `${lhs.value} is not smaller than ${rhs.value} → checking the LEFT side.`;
         } else if (op === '>') {
           why =
             passed === true
-              ? `${lhs.value} is larger than ${rhs.value} → target must be to the LEFT.`
-              : `${lhs.value} is not larger than ${rhs.value} → checking the RIGHT side.`;
+              ? te
+                ? `${lhs.value} peddadi, ${rhs.value} chinnadi → target LEFT side lo undali!`
+                : `${lhs.value} is larger than ${rhs.value} → target must be to the LEFT.`
+              : te
+                ? `${lhs.value} peddadi kadu → RIGHT side check chestunnam.`
+                : `${lhs.value} is not larger than ${rhs.value} → checking the RIGHT side.`;
         }
 
         return {
           tag: isWhile ? 'LOOP CHECK' : 'COMPARE',
           tone: passed === true ? (op === '==' ? 'emerald' : 'sky') : 'neutral',
-          headline: `Compare ${lhs.label} (${lhs.value}) ${op} ${rhs.label === rhs.value ? rhs.value : `${rhs.label} (${rhs.value})`}`,
+          headline: `${te ? 'Check' : 'Compare'}: ${lhs.label} (${lhs.value}) ${op} ${rhs.label === rhs.value ? rhs.value : `${rhs.label} (${rhs.value})`}`,
           formula:
             passed !== null
               ? `${lhs.value} ${op} ${rhs.value}  →  ${passed ? 'TRUE ✓' : 'FALSE ✗'}`
@@ -407,13 +438,19 @@ function buildLiveNarration(
       const oldVal = targetItem?.prevValue ?? targetItem?.value;
       const goingRight = op === '+';
       return {
-        tag: 'SHIFT POINTER',
+        tag: 'MOVE POINTER',
         tone: 'amber',
-        headline: `Move ${targetVar}: ${oldVal ?? '?'} → ${nextVal}`,
+        headline: te
+          ? `${targetVar} ni ${oldVal ?? '?'} nundi ${nextVal} ki jaripam`
+          : `Move ${targetVar}: ${oldVal ?? '?'} → ${nextVal}`,
         formula: `${targetVar} = ${baseVar}(${baseNum}) ${op} ${delta} = ${nextVal}`,
         why: goingRight
-          ? `Discarding left side [0..${baseNum}] — searching right half starting at index ${nextVal}.`
-          : `Discarding right side [${baseNum}..end] — searching left half ending at index ${nextVal}.`,
+          ? te
+            ? `Left half [0..${baseNum}] vadilesam — ippudu index ${nextVal} nundi right side vethukutunnam.`
+            : `Ignoring left half [0..${baseNum}] — searching right half starting at index ${nextVal}.`
+          : te
+            ? `Right half [${baseNum}..end] vadilesam — ippudu index ${nextVal} varaku left side vethukutunnam.`
+            : `Ignoring right half [${baseNum}..end] — searching left half ending at index ${nextVal}.`,
       };
     }
   }
@@ -424,7 +461,7 @@ function buildLiveNarration(
       tag: 'UPDATE',
       tone: 'emerald',
       headline: changes.slice(0, 3).join('  ·  '),
-      why: line ? `Executed: ${line}` : undefined,
+      why: line ? `${te ? 'Run aina line' : 'Executed'}: ${line}` : undefined,
     };
   }
 
@@ -433,8 +470,10 @@ function buildLiveNarration(
     tone: 'neutral',
     headline:
       stepIndex === 0
-        ? 'Algorithm initialized — step forward (▶) to watch every calculation and shift.'
-        : line || 'Advancing to next statement.',
+        ? te
+          ? 'Start ayyindi — Next (▶) click chesi prathi step live ga chudandi.'
+          : 'Ready — click Next (▶) to watch every calculation and shift step-by-step.'
+        : line || (te ? 'Next step ki veltunnam.' : 'Advancing to next statement.'),
   };
 }
 
@@ -447,6 +486,7 @@ export function ExecutionStepInspector({
   children,
 }: ExecutionStepInspectorProps) {
   const [showCodeContext, setShowCodeContext] = useState(false);
+  const [lang, setLang] = useVisualLang();
 
   const codeLines = sourceCode.split('\n');
   const activeLn = Math.max(1, Math.min(codeLines.length, currentStep.line));
@@ -468,7 +508,7 @@ export function ExecutionStepInspector({
     prevStep,
   );
 
-  const narration = buildLiveNarration(activeLineText, stepIndex, scalarMap, arrayMap, changes);
+  const narration = buildLiveNarration(activeLineText, stepIndex, scalarMap, arrayMap, changes, lang);
 
   const toneStyles: Record<LiveNarration['tone'], { badge: string; box: string }> = {
     amber: {
@@ -510,11 +550,41 @@ export function ExecutionStepInspector({
               {fnName}() : L{activeLn}
             </span>
           </div>
-          <span
-            className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${ts.badge}`}
-          >
-            {narration.tag}
-          </span>
+          <div className="flex items-center gap-2">
+            <div
+              role="group"
+              aria-label="Explanation language"
+              className="inline-flex rounded-lg border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-[#070B14] p-0.5 text-[10.5px]"
+            >
+              <button
+                type="button"
+                onClick={() => setLang('en')}
+                className={`px-2 py-0.5 rounded-md font-bold transition-colors ${
+                  lang === 'en'
+                    ? 'bg-amber-500 text-slate-950'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => setLang('tenglish')}
+                className={`px-2 py-0.5 rounded-md font-bold transition-colors ${
+                  lang === 'tenglish'
+                    ? 'bg-amber-500 text-slate-950'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                Tenglish
+              </button>
+            </div>
+            <span
+              className={`rounded-md border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${ts.badge}`}
+            >
+              {narration.tag}
+            </span>
+          </div>
         </div>
 
         {/* Live Calculation & WHY Explanation Strip (right above the 2.5D blocks!) */}
