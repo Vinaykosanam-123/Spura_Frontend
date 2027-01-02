@@ -166,7 +166,7 @@ export default async function Dashboard() {
                     href="/my/orders"
                     className="inline-flex items-center rounded-lg bg-amber-500/15 border border-amber-500/40 px-2.5 py-0.5 text-xs font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-stone-950 transition-colors"
                   >
-                    Upgrade to 1-Year (₹1,649) →
+                    Upgrade (₹1,650) or Renew →
                   </Link>
                 )}
             </div>

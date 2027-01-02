@@ -313,6 +313,37 @@ export default function OrdersAndBillingPage() {
     : null;
   const isShortTermEnrollment =
     activeEnrollment !== null && activeRemainingDays !== null && activeRemainingDays <= 180;
+
+  // Compute completed ₹750 monthly payments (including manual UPI Month-1 enrollment)
+  const paidMonthlyOrders = activeEnrollment
+    ? orders.filter(
+        (o) =>
+          o.state === 'paid' &&
+          o.amountMinor === 75000 &&
+          (!o.batchId || o.batchId === activeEnrollment.batchId),
+      )
+    : [];
+  let completedMonthlyPayments = paidMonthlyOrders.length;
+  if (activeEnrollment) {
+    if (completedMonthlyPayments === 0) {
+      completedMonthlyPayments = 1; // Manual UPI Month-1 enrollment
+    } else if (activeEnrollment.activatedAt) {
+      const earliestPaidMs = Math.min(
+        ...paidMonthlyOrders.map((o) => new Date(o.createdAt).getTime()),
+      );
+      if (new Date(activeEnrollment.activatedAt).getTime() < earliestPaidMs - 60 * 60 * 1000) {
+        completedMonthlyPayments += 1;
+      }
+    }
+  }
+  const daysSinceActivation = activeEnrollment?.activatedAt
+    ? (nowMs - new Date(activeEnrollment.activatedAt).getTime()) / (1000 * 60 * 60 * 24)
+    : 0;
+  // ₹1,650 one-time upgrade is ONLY available after Month 1 (within the first 2 months)
+  const canUpgradeOneTime =
+    isShortTermEnrollment && completedMonthlyPayments <= 1 && daysSinceActivation <= 60;
+  const nextMonthlyNumber = Math.min(4, completedMonthlyPayments + 1);
+  const remainingMonthlyCount = Math.max(0, 4 - completedMonthlyPayments);
   const gatewayUrl = checkoutInfo?.paymentHandleUrl || RAZORPAY_GATEWAY_LINK;
 
   return (
@@ -364,54 +395,122 @@ export default function OrdersAndBillingPage() {
       {isShortTermEnrollment && activeEnrollment && (
         <section
           className="mt-6 rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-500/[0.08] via-white to-white dark:from-amber-500/[0.10] dark:via-[#0D1117] dark:to-[#0D1117] p-6 space-y-5"
-          aria-label="Upgrade or renew your plan"
+          aria-label="Upgrade or continue monthly plan"
         >
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
-                1-Month Plan · {activeRemainingDays} day{activeRemainingDays === 1 ? '' : 's'} remaining
-              </span>
-              <h2 className="mt-2 text-xl font-bold text-stone-900 dark:text-white">
-                Upgrade to Full 1-Year Cohort — Pay Only ₹1,649
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                  Monthly Plan · {completedMonthlyPayments}/4 Paid · {activeRemainingDays} day
+                  {activeRemainingDays === 1 ? '' : 's'} left
+                </span>
+                <span className="text-xs text-stone-500 dark:text-stone-400">
+                  Valid until <strong>{formatDate(activeEnrollment.accessExpiresAt)}</strong>
+                </span>
+              </div>
+
+              <h2 className="text-xl font-bold text-stone-900 dark:text-white">
+                {canUpgradeOneTime
+                  ? 'Upgrade to Full 1-Year Cohort (₹1,650) or Continue Monthly'
+                  : remainingMonthlyCount === 1
+                    ? 'Final Monthly Payment (4 of 4) — Unlocks Full 1-Year Access!'
+                    : `Monthly Installment ${nextMonthlyNumber} of 4 — Complete 4 Payments for 1-Year Access`}
               </h2>
-              <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
-                Your <strong>{activeEnrollment.courseTitle ?? 'Batch 2.0'}</strong> access is currently valid until{' '}
-                <strong>{formatDate(activeEnrollment.accessExpiresAt)}</strong>. Since you already paid ₹750, pay only the remaining{' '}
-                <strong>₹1,649</strong> (₹2,399 − ₹750) to unlock <strong>12 full months</strong> of live classes, recordings, 480+ sheet &amp; certificate — or extend by 1 more month for ₹750.
+
+              <p className="text-sm text-stone-600 dark:text-stone-400">
+                {canUpgradeOneTime ? (
+                  <>
+                    After Month 1, you can either pay a one-time upgrade of <strong>₹1,650</strong>{' '}
+                    to unlock <strong>12 full months</strong> immediately (available only within your
+                    first 2 months), or continue at <strong>₹750/month</strong> for 3 more months —
+                    your <strong>4th ₹750 payment automatically unlocks full 1-year access</strong>.
+                  </>
+                ) : (
+                  <>
+                    You have completed <strong>{completedMonthlyPayments} of 4</strong> monthly
+                    payments for <strong>{activeEnrollment.courseTitle ?? 'Batch 2.0'}</strong>.
+                    Complete {remainingMonthlyCount} more payment
+                    {remainingMonthlyCount === 1 ? '' : 's'} of <strong>₹750</strong> and your
+                    account will automatically unlock <strong>full 1-year access</strong>!
+                  </>
+                )}
               </p>
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <button
-              type="button"
-              disabled={upgradeBusy !== null || payingOrderId !== null}
-              onClick={() => handleUpgradeOrRenew(activeEnrollment.batchId, 'upgrade_full')}
-              className="flex flex-col items-start text-left rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 px-4 py-3.5 text-stone-950 transition-colors shadow-sm"
-            >
-              <span className="text-sm font-extrabold">
-                {upgradeBusy === 'upgrade_full'
-                  ? 'Opening Razorpay…'
-                  : 'Upgrade to 1-Year Full Cohort · ₹1,649 →'}
-              </span>
-              <span className="mt-0.5 text-xs font-medium text-stone-900/80">
-                Remaining balance only · Instant 12-month access via Razorpay
-              </span>
-            </button>
+          {/* 4-Month Installment Progress Tracker */}
+          <div className="grid grid-cols-4 gap-2">
+            {[1, 2, 3, 4].map((step) => {
+              const done = step <= completedMonthlyPayments;
+              const isNext = step === nextMonthlyNumber;
+              return (
+                <div
+                  key={step}
+                  className={`rounded-xl border px-3 py-2 text-center transition-colors ${
+                    done
+                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                      : isNext
+                        ? 'border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                        : 'border-stone-200 dark:border-white/10 bg-stone-50/70 dark:bg-white/[0.02] text-stone-400'
+                  }`}
+                >
+                  <p className="text-[11px] font-bold uppercase tracking-wider">
+                    Month {step} {done ? '✓' : ''}
+                  </p>
+                  <p className="text-[11px] mt-0.5">
+                    {step === 4 ? '₹750 → 1 Yr' : '₹750'}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className={`grid gap-3 ${canUpgradeOneTime ? 'sm:grid-cols-2' : 'sm:grid-cols-1'}`}>
+            {canUpgradeOneTime && (
+              <button
+                type="button"
+                disabled={upgradeBusy !== null || payingOrderId !== null}
+                onClick={() => handleUpgradeOrRenew(activeEnrollment.batchId, 'upgrade_full')}
+                className="flex flex-col items-start text-left rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 px-4 py-3.5 text-stone-950 transition-colors shadow-sm"
+              >
+                <span className="text-sm font-extrabold">
+                  {upgradeBusy === 'upgrade_full'
+                    ? 'Opening Razorpay…'
+                    : 'Upgrade to Full 1-Year Cohort · ₹1,650 →'}
+                </span>
+                <span className="mt-0.5 text-xs font-medium text-stone-900/80">
+                  One-time offer after Month 1 · Save ₹600 vs 4-month plan
+                </span>
+              </button>
+            )}
 
             <button
               type="button"
               disabled={upgradeBusy !== null || payingOrderId !== null}
               onClick={() => handleUpgradeOrRenew(activeEnrollment.batchId, 'renew_monthly')}
-              className="flex flex-col items-start text-left rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#06080B] hover:border-amber-500 disabled:opacity-60 px-4 py-3.5 text-stone-900 dark:text-white transition-colors"
+              className={`flex flex-col items-start text-left rounded-xl px-4 py-3.5 disabled:opacity-60 transition-colors ${
+                canUpgradeOneTime
+                  ? 'border border-stone-300 dark:border-white/15 bg-white dark:bg-[#06080B] hover:border-amber-500 text-stone-900 dark:text-white'
+                  : 'bg-amber-500 hover:bg-amber-400 text-stone-950 shadow-sm'
+              }`}
             >
-              <span className="text-sm font-bold">
+              <span className="text-sm font-extrabold">
                 {upgradeBusy === 'renew_monthly'
                   ? 'Opening Razorpay…'
-                  : 'Renew +1 More Month · ₹750'}
+                  : nextMonthlyNumber === 4
+                    ? 'Pay Final Month (4 of 4) · ₹750 → Unlock 1-Year Access'
+                    : `Continue Monthly (Month ${nextMonthlyNumber} of 4) · ₹750`}
               </span>
-              <span className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
-                Stacks +1 month on top of {formatDate(activeEnrollment.accessExpiresAt)} (zero days lost)
+              <span
+                className={`mt-0.5 text-xs ${
+                  canUpgradeOneTime
+                    ? 'text-stone-500 dark:text-stone-400'
+                    : 'font-medium text-stone-900/80'
+                }`}
+              >
+                {nextMonthlyNumber === 4
+                  ? 'Final installment — automatically grants full 1-year cohort access!'
+                  : `Stacks +1 month on top of ${formatDate(activeEnrollment.accessExpiresAt)} (zero days lost)`}
               </span>
             </button>
           </div>
