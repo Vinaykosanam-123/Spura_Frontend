@@ -8,6 +8,26 @@ import { formatDate } from '@/lib/format';
 import Guard from '@/components/Guard';
 import { AdminForm, Field, apiErr, inputCls } from '@/components/AdminForm';
 
+function toDateInputValue(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function addMonthsDateInput(months: number): string {
+  const d = new Date();
+  d.setMonth(d.getMonth() + months);
+  return toDateInputValue(d.toISOString());
+}
+
+function dateInputToEndOfDayIso(dateStr: string): string {
+  return new Date(`${dateStr}T23:59:59+05:30`).toISOString();
+}
+
 function EnrollInner() {
   const sp = useSearchParams();
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -15,11 +35,21 @@ function EnrollInner() {
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [batchId, setBatchId] = useState(sp.get('batchId') ?? '');
   const [userId, setUserId] = useState('');
-  const [durationMonths, setDurationMonths] = useState<'1' | '12'>('1');
+  const [durationMonths, setDurationMonths] = useState<'1' | '12' | 'custom'>('1');
+  const [expiryDate, setExpiryDate] = useState(() => addMonthsDateInput(1));
+  const [rowDates, setRowDates] = useState<Record<string, string>>({});
   const [stateFilter, setStateFilter] = useState('');
   const [error, setError] = useState('');
   const [ok, setOk] = useState('');
   const [busy, setBusy] = useState(false);
+
+  const syncRowDates = (list: Enrollment[]) => {
+    const next: Record<string, string> = {};
+    for (const enr of list) {
+      next[enr.id] = toDateInputValue(enr.accessExpiresAt);
+    }
+    setRowDates(next);
+  };
 
   const load = useCallback(async () => {
     try {
@@ -31,9 +61,11 @@ function EnrollInner() {
           ...(stateFilter ? { state: stateFilter } : {}),
         }),
       ]);
+      const list = eRes.enrollments ?? [];
       setBatches(bRes.batches ?? []);
       setUsers(uRes.users ?? []);
-      setEnrollments(eRes.enrollments ?? []);
+      setEnrollments(list);
+      syncRowDates(list);
       if (!batchId && bRes.batches?.length) {
         setBatchId(bRes.batches[0].id);
       }
@@ -57,9 +89,11 @@ function EnrollInner() {
     ])
       .then(([bRes, uRes, eRes]) => {
         if (!active) return;
+        const list = eRes.enrollments ?? [];
         setBatches(bRes.batches ?? []);
         setUsers(uRes.users ?? []);
-        setEnrollments(eRes.enrollments ?? []);
+        setEnrollments(list);
+        syncRowDates(list);
         if (!batchId && bRes.batches?.length) {
           setBatchId(bRes.batches[0].id);
         }
@@ -75,27 +109,36 @@ function EnrollInner() {
     };
   }, [batchId, stateFilter]);
 
-  const computeExpiryIso = (months: number) => {
-    const d = new Date();
-    d.setMonth(d.getMonth() + months);
-    return d.toISOString();
+  const handleDurationChange = (val: '1' | '12' | 'custom') => {
+    setDurationMonths(val);
+    if (val === '1') setExpiryDate(addMonthsDateInput(1));
+    else if (val === '12') setExpiryDate(addMonthsDateInput(12));
   };
 
   const enroll = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setOk('');
+    if (!expiryDate) {
+      setError('Please select an access expiry date.');
+      return;
+    }
     setBusy(true);
     try {
-      const months = Number(durationMonths) === 12 ? 12 : 1;
-      const accessExpiresAt = computeExpiryIso(months);
+      const accessExpiresAt = dateInputToEndOfDayIso(expiryDate);
       const { enrollment } = await api.enrollUser(batchId, {
         userId,
         state: 'active',
         accessExpiresAt,
       });
+      const planLabel =
+        durationMonths === '1'
+          ? '1 Month — ₹750'
+          : durationMonths === '12'
+            ? '12 Months — ₹2,399'
+            : 'Custom Expiry';
       setOk(
-        `Enrolled (${months === 1 ? '1 Month — ₹750' : '12 Months — ₹2,399'}) · Expires ${formatDate(enrollment.accessExpiresAt)}`,
+        `Enrolled (${planLabel}) · Access valid until ${formatDate(enrollment.accessExpiresAt)}`,
       );
       if (users.length === 0) setUserId('');
       await load();
@@ -106,11 +149,29 @@ function EnrollInner() {
     }
   };
 
+  const saveExpiryDate = async (enrollmentId: string) => {
+    const picked = rowDates[enrollmentId];
+    if (!picked) {
+      setError('Please pick a valid expiry date.');
+      return;
+    }
+    setError('');
+    setOk('');
+    try {
+      const accessExpiresAt = dateInputToEndOfDayIso(picked);
+      await api.updateEnrollment(enrollmentId, { state: 'active', accessExpiresAt });
+      setOk(`Updated access expiry to ${formatDate(accessExpiresAt)}`);
+      await load();
+    } catch (e: unknown) {
+      setError(apiErr(e));
+    }
+  };
+
   const upgradeToOneYear = async (enrollmentId: string) => {
     setError('');
     setOk('');
     try {
-      const accessExpiresAt = computeExpiryIso(12);
+      const accessExpiresAt = dateInputToEndOfDayIso(addMonthsDateInput(12));
       await api.updateEnrollment(enrollmentId, { state: 'active', accessExpiresAt });
       setOk(`Upgraded enrollment to 12-month access (expires ${formatDate(accessExpiresAt)})`);
       await load();
@@ -170,19 +231,34 @@ function EnrollInner() {
               <input id="user" required value={userId} onChange={(e) => setUserId(e.target.value)} className={inputCls} placeholder="user uuid from Users tab or /auth/me" />
             )}
           </Field>
-          <Field label="Access Duration" htmlFor="duration">
+          <Field label="Access Duration Preset" htmlFor="duration">
             <select
               id="duration"
               value={durationMonths}
-              onChange={(e) => setDurationMonths(e.target.value as '1' | '12')}
+              onChange={(e) => handleDurationChange(e.target.value as '1' | '12' | 'custom')}
               className={inputCls}
             >
               <option value="1">1 Month (₹750 Monthly / Manual UPI)</option>
               <option value="12">12 Months / 1 Year (₹2,399 Full Cohort)</option>
+              <option value="custom">Custom Expiry Date</option>
             </select>
           </Field>
+          <Field label="Access Valid Until (Exact Date)" htmlFor="expiryDate">
+            <input
+              id="expiryDate"
+              type="date"
+              required
+              value={expiryDate}
+              onChange={(e) => {
+                setExpiryDate(e.target.value);
+                setDurationMonths('custom');
+              }}
+              className={inputCls}
+            />
+          </Field>
           <p className="text-xs text-stone-500">
-            State is set to <code>active</code> with automatic expiry in {durationMonths === '1' ? '1 month' : '12 months'}.
+            State is set to <code>active</code> with full access through 11:59 PM IST on{' '}
+            <strong>{expiryDate || 'selected date'}</strong>.
           </p>
         </AdminForm>
 
@@ -207,48 +283,75 @@ function EnrollInner() {
           {enrollments.length === 0 ? (
             <p className="text-sm text-stone-500">No enrollments match the current filter.</p>
           ) : (
-            <ul className="space-y-2.5 max-h-[520px] overflow-auto">
-              {enrollments.map((enr) => (
-                <li
-                  key={enr.id}
-                  className="border border-stone-200 dark:border-stone-800 rounded-xl p-3.5 text-sm flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <p className="font-medium text-stone-900 dark:text-stone-100 truncate">
-                      {enr.fullName ?? enr.userId} {enr.email ? `(${enr.email})` : ''}
-                    </p>
-                    <p className="text-xs text-stone-500">
-                      {enr.batchCode ?? enr.batchId} · Expires {formatDate(enr.accessExpiresAt)}
-                    </p>
-                    <p className="text-xs text-stone-400 font-mono">{enr.id}</p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => upgradeToOneYear(enr.id)}
-                      className="px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500 hover:text-stone-950 text-xs font-semibold text-amber-700 dark:text-amber-300 transition-colors"
-                    >
-                      Upgrade 1 Yr
-                    </button>
-                    <select
-                      value={enr.state}
-                      onChange={(e) =>
-                        updateState(
-                          enr.id,
-                          e.target.value as 'pending' | 'active' | 'cancelled' | 'completed',
-                        )
-                      }
-                      aria-label={`State for enrollment ${enr.id}`}
-                      className="px-2.5 py-1 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs"
-                    >
-                      <option value="active">active</option>
-                      <option value="pending">pending</option>
-                      <option value="cancelled">cancelled</option>
-                      <option value="completed">completed</option>
-                    </select>
-                  </div>
-                </li>
-              ))}
+            <ul className="space-y-3 max-h-[560px] overflow-auto">
+              {enrollments.map((enr) => {
+                const currentDate = toDateInputValue(enr.accessExpiresAt);
+                const editedDate = rowDates[enr.id] ?? currentDate;
+                const dateChanged = Boolean(editedDate && editedDate !== currentDate);
+                return (
+                  <li
+                    key={enr.id}
+                    className="border border-stone-200 dark:border-stone-800 rounded-xl p-3.5 text-sm space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-medium text-stone-900 dark:text-stone-100 truncate">
+                          {enr.fullName ?? enr.userId} {enr.email ? `(${enr.email})` : ''}
+                        </p>
+                        <p className="text-xs text-stone-500">
+                          {enr.batchCode ?? enr.batchId} · Expires {formatDate(enr.accessExpiresAt)}
+                        </p>
+                        <p className="text-[11px] text-stone-400 font-mono">{enr.id}</p>
+                      </div>
+                      <select
+                        value={enr.state}
+                        onChange={(e) =>
+                          updateState(
+                            enr.id,
+                            e.target.value as 'pending' | 'active' | 'cancelled' | 'completed',
+                          )
+                        }
+                        aria-label={`State for enrollment ${enr.id}`}
+                        className="px-2.5 py-1 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-800 text-xs shrink-0"
+                      >
+                        <option value="active">active</option>
+                        <option value="pending">pending</option>
+                        <option value="cancelled">cancelled</option>
+                        <option value="completed">completed</option>
+                      </select>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200/70 dark:border-white/5">
+                      <label className="text-[11px] font-medium text-stone-500">
+                        Valid until:
+                      </label>
+                      <input
+                        type="date"
+                        value={editedDate}
+                        onChange={(e) =>
+                          setRowDates((prev) => ({ ...prev, [enr.id]: e.target.value }))
+                        }
+                        aria-label={`Expiry date for ${enr.fullName ?? enr.userId}`}
+                        className="px-2 py-1 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-stone-900 text-xs text-stone-900 dark:text-stone-100"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => saveExpiryDate(enr.id)}
+                        disabled={!dateChanged}
+                        className="px-2.5 py-1 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500 hover:text-stone-950 disabled:opacity-40 disabled:pointer-events-none text-xs font-semibold text-emerald-700 dark:text-emerald-300 transition-colors"
+                      >
+                        Save Date
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => upgradeToOneYear(enr.id)}
+                        className="ml-auto px-2.5 py-1 rounded-lg border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500 hover:text-stone-950 text-xs font-semibold text-amber-700 dark:text-amber-300 transition-colors"
+                      >
+                        Upgrade 1 Yr
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </section>
