@@ -7,6 +7,8 @@ import type {
   Batch,
   BatchInstructor,
   CheckoutSession,
+  ClassroomDoubt,
+  ClassroomStateResponse,
   ClassAttendance,
   CodeAnalysis,
   CodeLanguage,
@@ -20,6 +22,7 @@ import type {
   LessonQuestion,
   LessonResource,
   LiveClass,
+  LiveClassroomSession,
   ManualCheckoutDetails,
   ManualPaymentConfig,
   NotificationItem,
@@ -322,6 +325,26 @@ export const api = {
     req<{ attended: boolean }>(`/api/v1/me/classes/${classId}/attendance`, {
       method: 'POST',
     }),
+  liveToken: (classId: string, opts?: { goLive?: boolean }) =>
+    req<{ session: LiveClassroomSession; class: LiveClass }>(
+      `/api/v1/me/classes/${classId}/live-token`,
+      {
+        method: 'POST',
+        body: JSON.stringify(opts ?? {}),
+      },
+    ),
+  classroomState: (classId: string) =>
+    req<ClassroomStateResponse>(`/api/v1/me/classes/${classId}/classroom-state`),
+  postDoubt: (classId: string, body: string) =>
+    req<{ doubt: ClassroomDoubt }>(`/api/v1/me/classes/${classId}/doubts`, {
+      method: 'POST',
+      body: JSON.stringify({ body }),
+    }),
+  studentHand: (classId: string, action: 'raise' | 'lower') =>
+    req<{ handStatus: 'raised' | 'none' }>(`/api/v1/me/classes/${classId}/hand`, {
+      method: 'POST',
+      body: JSON.stringify({ action }),
+    }),
   questionDetail: (id: string) =>
     req<QuestionDetail>(`/api/v1/me/questions/${id}`),
 
@@ -422,6 +445,7 @@ export const api = {
   createOrder: (data: {
     batchId: string;
     planId?: string;
+    mode?: 'enroll' | 'upgrade_full' | 'renew_monthly';
     idempotencyKey?: string;
   }) =>
     req<{ order: PaymentOrder }>('/api/v1/payments/orders', {
@@ -429,9 +453,10 @@ export const api = {
       body: JSON.stringify({
         batchId: data.batchId,
         ...(data.planId ? { planId: data.planId } : {}),
+        ...(data.mode ? { mode: data.mode } : {}),
         idempotencyKey:
           data.idempotencyKey ??
-          `ord-${data.batchId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          `ord-${data.batchId}-${data.mode ?? 'enroll'}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       }),
     }),
   getOrder: (orderId: string) =>
@@ -864,6 +889,7 @@ export const api = {
     data: {
       title: string;
       provider?: string;
+      chatMode?: 'private' | 'public';
       meetingUrl?: string;
       recordingUrl?: string;
       scheduledAt: string;
@@ -883,6 +909,7 @@ export const api = {
       classTitle: string;
       description?: string;
       provider?: string;
+      chatMode?: 'private' | 'public';
       meetingUrl?: string;
       recordingUrl?: string;
       scheduledAt: string;
@@ -898,8 +925,10 @@ export const api = {
     classId: string,
     data: {
       title?: string;
-      meetingUrl?: string;
-      recordingUrl?: string;
+      provider?: string;
+      chatMode?: 'private' | 'public';
+      meetingUrl?: string | null;
+      recordingUrl?: string | null;
       scheduledAt?: string;
       endsAt?: string;
       status?: string;
@@ -909,6 +938,31 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify(data),
     }),
+  patchDoubt: (
+    classId: string,
+    doubtId: string,
+    data: {
+      answerText?: string | null;
+      isPublic?: boolean;
+      isPinned?: boolean;
+    },
+  ) =>
+    req(`/api/v1/admin/classes/${classId}/doubts/${doubtId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+    }),
+  adminHandAction: (
+    classId: string,
+    userId: string,
+    action: 'allow_mic' | 'mute_mic' | 'dismiss',
+  ) =>
+    req<{ userId: string; status: string }>(
+      `/api/v1/admin/classes/${classId}/hand/${userId}`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ action }),
+      },
+    ),
   classAttendance: (classId: string) =>
     req<{ attendance: ClassAttendance[] }>(
       `/api/v1/admin/classes/${classId}/attendance`,

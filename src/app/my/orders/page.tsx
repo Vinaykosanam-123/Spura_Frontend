@@ -4,8 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api, type ApiError } from '@/lib/api';
-import type { CheckoutSession, Invoice, PaymentOrder, PricingPlan, Refund } from '@/lib/types';
-import { formatDateTime, formatPrice } from '@/lib/format';
+import type { CheckoutSession, Enrollment, Invoice, PaymentOrder, PricingPlan, Refund } from '@/lib/types';
+import { formatDate, formatDateTime, formatPrice } from '@/lib/format';
 import Empty from '@/components/Empty';
 import {
   RAZORPAY_GATEWAY_LINK,
@@ -47,6 +47,7 @@ function stateLabel(state: string): string {
 export default function OrdersAndBillingPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<PaymentOrder[]>([]);
+  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [refunds, setRefunds] = useState<Refund[]>([]);
   const [availablePlans, setAvailablePlans] = useState<PricingPlan[]>([]);
@@ -56,6 +57,7 @@ export default function OrdersAndBillingPage() {
   const [checkoutInfo, setCheckoutInfo] = useState<CheckoutSession | null>(null);
   const [activeOrderId, setActiveOrderId] = useState<string | null>(null);
   const [payingOrderId, setPayingOrderId] = useState<string | null>(null);
+  const [upgradeBusy, setUpgradeBusy] = useState<'upgrade_full' | 'renew_monthly' | null>(null);
   const [switchingPlan, setSwitchingPlan] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<Invoice | null>(null);
   const [error, setError] = useState('');
@@ -69,8 +71,9 @@ export default function OrdersAndBillingPage() {
   }, []);
 
   const loadAll = useCallback(async () => {
-    const [ordRes, invRes, refRes, catalogRes] = await Promise.all([
+    const [ordRes, enrRes, invRes, refRes, catalogRes] = await Promise.all([
       api.myOrders(),
+      api.enrollments().catch(() => ({ enrollments: [] as Enrollment[] })),
       api.myInvoices().catch(() => ({ invoices: [] as Invoice[] })),
       api.myRefunds().catch(() => ({ refunds: [] as Refund[] })),
       api
@@ -79,6 +82,7 @@ export default function OrdersAndBillingPage() {
     ]);
     const nextOrders = ordRes.orders ?? [];
     setOrders(nextOrders);
+    setEnrollments(enrRes.enrollments ?? []);
     setInvoices(invRes.invoices ?? []);
     setRefunds(refRes.refunds ?? []);
     if (catalogRes) {
@@ -270,7 +274,45 @@ export default function OrdersAndBillingPage() {
     }
   };
 
+  const handleUpgradeOrRenew = async (
+    batchId: string,
+    mode: 'upgrade_full' | 'renew_monthly',
+  ) => {
+    setError('');
+    setSuccessMsg('');
+    setUpgradeBusy(mode);
+    try {
+      const { order } = await api.createOrder({ batchId, mode });
+      await loadAll();
+      await loadCheckoutSession(order.id);
+      setUpgradeBusy(null);
+      await handlePayWithRazorpay(order.id);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Could not initiate upgrade checkout.');
+      setUpgradeBusy(null);
+    }
+  };
+
   const hasPaidOrder = orders.some((o) => o.state === 'paid');
+  const nowMs = Date.now();
+  const activeEnrollment =
+    enrollments.find(
+      (e) =>
+        e.state === 'active' &&
+        Boolean(e.accessExpiresAt) &&
+        new Date(e.accessExpiresAt!).getTime() > nowMs,
+    ) ?? null;
+  const activeRemainingDays = activeEnrollment?.accessExpiresAt
+    ? Math.max(
+        0,
+        Math.ceil(
+          (new Date(activeEnrollment.accessExpiresAt).getTime() - nowMs) /
+            (1000 * 60 * 60 * 24),
+        ),
+      )
+    : null;
+  const isShortTermEnrollment =
+    activeEnrollment !== null && activeRemainingDays !== null && activeRemainingDays <= 180;
   const gatewayUrl = checkoutInfo?.paymentHandleUrl || RAZORPAY_GATEWAY_LINK;
 
   return (
@@ -319,7 +361,64 @@ export default function OrdersAndBillingPage() {
         </div>
       )}
 
-      {checkoutInfo && activeOrderId && !hasPaidOrder && (
+      {isShortTermEnrollment && activeEnrollment && (
+        <section
+          className="mt-6 rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-500/[0.08] via-white to-white dark:from-amber-500/[0.10] dark:via-[#0D1117] dark:to-[#0D1117] p-6 space-y-5"
+          aria-label="Upgrade or renew your plan"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/15 border border-amber-500/30 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                1-Month Plan · {activeRemainingDays} day{activeRemainingDays === 1 ? '' : 's'} remaining
+              </span>
+              <h2 className="mt-2 text-xl font-bold text-stone-900 dark:text-white">
+                Upgrade to Full 1-Year Cohort — Pay Only ₹1,649
+              </h2>
+              <p className="mt-1 text-sm text-stone-600 dark:text-stone-400">
+                Your <strong>{activeEnrollment.courseTitle ?? 'Batch 2.0'}</strong> access is currently valid until{' '}
+                <strong>{formatDate(activeEnrollment.accessExpiresAt)}</strong>. Since you already paid ₹750, pay only the remaining{' '}
+                <strong>₹1,649</strong> (₹2,399 − ₹750) to unlock <strong>12 full months</strong> of live classes, recordings, 480+ sheet &amp; certificate — or extend by 1 more month for ₹750.
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <button
+              type="button"
+              disabled={upgradeBusy !== null || payingOrderId !== null}
+              onClick={() => handleUpgradeOrRenew(activeEnrollment.batchId, 'upgrade_full')}
+              className="flex flex-col items-start text-left rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-60 px-4 py-3.5 text-stone-950 transition-colors shadow-sm"
+            >
+              <span className="text-sm font-extrabold">
+                {upgradeBusy === 'upgrade_full'
+                  ? 'Opening Razorpay…'
+                  : 'Upgrade to 1-Year Full Cohort · ₹1,649 →'}
+              </span>
+              <span className="mt-0.5 text-xs font-medium text-stone-900/80">
+                Remaining balance only · Instant 12-month access via Razorpay
+              </span>
+            </button>
+
+            <button
+              type="button"
+              disabled={upgradeBusy !== null || payingOrderId !== null}
+              onClick={() => handleUpgradeOrRenew(activeEnrollment.batchId, 'renew_monthly')}
+              className="flex flex-col items-start text-left rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#06080B] hover:border-amber-500 disabled:opacity-60 px-4 py-3.5 text-stone-900 dark:text-white transition-colors"
+            >
+              <span className="text-sm font-bold">
+                {upgradeBusy === 'renew_monthly'
+                  ? 'Opening Razorpay…'
+                  : 'Renew +1 More Month · ₹750'}
+              </span>
+              <span className="mt-0.5 text-xs text-stone-500 dark:text-stone-400">
+                Stacks +1 month on top of {formatDate(activeEnrollment.accessExpiresAt)} (zero days lost)
+              </span>
+            </button>
+          </div>
+        </section>
+      )}
+
+      {checkoutInfo && activeOrderId && (!hasPaidOrder || isShortTermEnrollment) && (
         <section
           className="mt-6 card-calm rounded-2xl p-6 border-l-4 border-l-amber-500 space-y-5"
           aria-label="Razorpay gateway checkout"

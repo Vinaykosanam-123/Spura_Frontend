@@ -101,7 +101,13 @@ export default async function Dashboard() {
     );
   }
   const { user, enrollments, curriculum, progress, announcements, live, submissions, orders } = data;
+  const isStaff = Boolean(
+    user.roles?.includes('admin') ||
+      user.roles?.includes('mentor') ||
+      user.roles?.includes('instructor'),
+  );
   const active = enrollments.filter((e) => e.state === 'active');
+  const nextLiveClass = (live ?? [])[0] ?? null;
   const submittedOrder = (orders ?? []).find((o) => o.state === 'submitted') ?? null;
   const unpaidOrder =
     (orders ?? []).find((o) => o.state === 'pending' || o.state === 'failed') ?? null;
@@ -150,9 +156,20 @@ export default async function Dashboard() {
                 : `You're ${pct}% through · all caught up. Review or revisit a recording to stay sharp.`}
           </p>
           {active.length > 0 && (
-            <p className="mt-2 text-[13px] text-stone-500 dark:text-stone-400">
-              {active[0].courseTitle} · {active[0].batchName} · access until {formatDate(active[0].accessExpiresAt)}
-            </p>
+            <div className="mt-2 flex flex-wrap items-center gap-2.5 text-[13px] text-stone-500 dark:text-stone-400">
+              <span>
+                {active[0].courseTitle} · {active[0].batchName} · access until {formatDate(active[0].accessExpiresAt)}
+              </span>
+              {active[0].accessExpiresAt &&
+                (new Date(active[0].accessExpiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24) <= 180 && (
+                  <Link
+                    href="/my/orders"
+                    className="inline-flex items-center rounded-lg bg-amber-500/15 border border-amber-500/40 px-2.5 py-0.5 text-xs font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-500 hover:text-stone-950 transition-colors"
+                  >
+                    Upgrade to 1-Year (₹1,649) →
+                  </Link>
+                )}
+            </div>
           )}
         </div>
         <StreakBadge
@@ -194,7 +211,109 @@ export default async function Dashboard() {
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px] items-start">
       <div className="min-w-0">
 
-      {active.length === 0 ? (
+      {/* Live / Upcoming Class Hero Card — Front-and-Center on Student & Mentor Dashboard */}
+      {(active.length > 0 || isStaff) && nextLiveClass && (
+        <section
+          aria-label="Live Classroom"
+          className={`mb-6 rounded-2xl p-6 sm:p-7 border transition-all ${
+            nextLiveClass.status === 'live'
+              ? 'border-rose-500/40 bg-gradient-to-br from-rose-500/[0.10] via-amber-500/[0.06] to-transparent shadow-lg'
+              : 'border-amber-500/35 bg-gradient-to-br from-amber-500/[0.08] via-transparent to-transparent'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex items-center gap-2 flex-wrap">
+                {nextLiveClass.status === 'live' ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/20 border border-rose-500/40 text-xs font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                    <span className="h-2 w-2 rounded-full bg-rose-500 animate-pulse" />
+                    Live Now
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/35 text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300">
+                    Upcoming Live Class
+                  </span>
+                )}
+                <span className="text-xs font-medium text-stone-500 dark:text-stone-400">
+                  {nextLiveClass.courseTitle} · {nextLiveClass.batchName}
+                </span>
+              </div>
+              <h2 className="text-[22px] sm:text-[26px] font-bold tracking-tight text-stone-900 dark:text-white leading-snug">
+                {nextLiveClass.title}
+              </h2>
+              <p className="text-sm text-stone-600 dark:text-stone-300">
+                {formatDateTime(nextLiveClass.scheduledAt)} → {formatDateTime(nextLiveClass.endsAt)}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              {nextLiveClass.provider === 'spura' || !nextLiveClass.meetingUrl ? (
+                <Link
+                  href={`/my/live/${nextLiveClass.id}`}
+                  className="inline-flex h-12 items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 px-6 text-[15px] font-extrabold text-stone-950 shadow-sm transition-colors"
+                >
+                  {isStaff
+                    ? '⚡ Launch Mentor Studio →'
+                    : nextLiveClass.status === 'live'
+                      ? '🔴 Join Live Class →'
+                      : 'Enter Live Classroom →'}
+                </Link>
+              ) : (
+                <a
+                  href={nextLiveClass.meetingUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex h-12 items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 px-6 text-[15px] font-extrabold text-stone-950 shadow-sm transition-colors"
+                >
+                  Join Live Class ↗
+                </a>
+              )}
+              <Link
+                href="/my/recordings"
+                className="inline-flex h-12 items-center justify-center rounded-xl border border-stone-300 dark:border-white/15 px-4 text-xs font-semibold text-stone-700 dark:text-slate-200 hover:bg-stone-100 dark:hover:bg-white/5 transition-colors"
+              >
+                1080p Recordings
+              </Link>
+            </div>
+          </div>
+
+          {live.length > 1 && (
+            <div className="mt-4 pt-3 border-t border-stone-200/70 dark:border-white/10 flex items-center justify-between text-xs text-stone-500 dark:text-stone-400">
+              <span>+{live.length - 1} more scheduled live session(s)</span>
+              <Link href="/my/live" className="font-semibold text-amber-600 dark:text-amber-400 hover:underline">
+                View full schedule →
+              </Link>
+            </div>
+          )}
+        </section>
+      )}
+
+      {isStaff && !nextLiveClass && (
+        <section
+          aria-label="Schedule Live Class"
+          className="mb-6 rounded-2xl p-6 border border-amber-500/30 bg-amber-500/[0.06] flex flex-wrap items-center justify-between gap-4"
+        >
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+              Mentor &amp; Admin Quick Action
+            </p>
+            <h2 className="mt-1 text-lg font-bold text-stone-900 dark:text-white">
+              No active live session right now
+            </h2>
+            <p className="mt-0.5 text-sm text-stone-600 dark:text-stone-300">
+              Your previous live session was ended. Schedule a new session or re-open a class in Admin → Live.
+            </p>
+          </div>
+          <Link
+            href="/admin/live"
+            className="inline-flex h-11 items-center rounded-xl bg-amber-500 hover:bg-amber-400 px-5 text-sm font-extrabold text-stone-950 transition-colors"
+          >
+            + Schedule / Manage Live Classes →
+          </Link>
+        </section>
+      )}
+
+      {active.length === 0 && !isStaff ? (
         <div className="mt-8 space-y-5">
           {submittedOrder ? (
             <section
