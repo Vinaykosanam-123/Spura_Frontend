@@ -727,14 +727,107 @@ function SiteFooter({ user }: { user: User | null }) {
 }
 
 let cachedUser: User | null = null;
+let cachedHasPaidAccess = false;
 let cachedAt = 0;
 const AUTH_CACHE_TTL_MS = 60_000;
+
+function isStaffUser(u: User | null): boolean {
+  if (!u?.roles) return false;
+  return (
+    u.roles.includes('admin') ||
+    u.roles.includes('mentor') ||
+    u.roles.includes('instructor')
+  );
+}
+
+function isUnpaidLockedDashboardPath(pathname: string): boolean {
+  if (!pathname.startsWith('/my')) return false;
+  if (
+    pathname.startsWith('/my/orders') ||
+    pathname.startsWith('/my/settings') ||
+    pathname.startsWith('/my/feedback')
+  ) {
+    return false;
+  }
+  return true;
+}
+
+function LockedDashboardGate({ user }: { user: User }) {
+  return (
+    <main className="flex-1 max-w-3xl mx-auto w-full px-4 sm:px-6 py-14 sm:py-20">
+      <div className="rounded-3xl border border-stone-200 dark:border-white/10 bg-white dark:bg-[#0D1117] p-7 sm:p-10 text-center shadow-xl">
+        <div className="mx-auto inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-500/15 border border-amber-500/30 text-2xl">
+          🔒
+        </div>
+        <p className="mt-4 font-mono text-xs font-bold uppercase tracking-widest text-amber-600 dark:text-amber-400">
+          Enrolled Students Only
+        </p>
+        <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-stone-950 dark:text-white">
+          Unlock Your Full SPURA Dashboard
+        </h1>
+        <p className="mt-2.5 max-w-xl mx-auto text-sm leading-relaxed text-stone-600 dark:text-slate-400">
+          Hi <strong>{user.fullName || user.email}</strong> — your account is signed in, but you
+          don&apos;t have an active paid Batch 2.0 enrollment yet. Enroll to unlock your full
+          classroom, left sidebar, live classes, recordings, and certificate.
+        </p>
+
+        <div className="mt-6 grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left max-w-lg mx-auto text-xs">
+          {[
+            '🔒 My Classroom & 16-Week Roadmap',
+            '🔒 Live Classes & 1080p HD Recordings',
+            '🔒 480+ Company OA Sheet & Auto-Judge',
+            '🔒 Official SPURA PDF Certificate',
+          ].map((item) => (
+            <div
+              key={item}
+              className="rounded-xl border border-stone-200/80 dark:border-white/10 bg-stone-50 dark:bg-[#080B10] px-3.5 py-2.5 font-medium text-stone-700 dark:text-slate-300"
+            >
+              {item}
+            </div>
+          ))}
+        </div>
+
+        <div className="mt-7 flex flex-col sm:flex-row items-center justify-center gap-3">
+          <Link
+            href="/courses/complete-placement-batch-2#enroll"
+            className="w-full sm:w-auto inline-flex h-11 items-center justify-center rounded-xl bg-amber-500 hover:bg-amber-400 px-6 text-sm font-extrabold text-stone-950 shadow-sm transition-colors"
+          >
+            Enroll Now — ₹2,399 (1 Yr) or ₹750/mo →
+          </Link>
+          <Link
+            href="/my/orders"
+            className="w-full sm:w-auto inline-flex h-11 items-center justify-center rounded-xl border border-stone-300 dark:border-white/15 bg-white dark:bg-[#0F1319] px-5 text-sm font-semibold text-stone-800 dark:text-slate-200 hover:border-amber-500 transition-colors"
+          >
+            Check My Orders &amp; Billing
+          </Link>
+        </div>
+      </div>
+    </main>
+  );
+}
 
 export default function AppChrome({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [user, setUser] = useState<User | null>(() => cachedUser);
+  const [hasPaidAccess, setHasPaidAccess] = useState<boolean>(() => cachedHasPaidAccess);
   const [authChecked, setAuthChecked] = useState(() => cachedAt > 0);
+
+  const refreshEnrollmentAccess = async (nextUser: User | null): Promise<boolean> => {
+    if (!nextUser) return false;
+    if (isStaffUser(nextUser)) return true;
+    try {
+      const enrRes = await api.enrollments();
+      const now = Date.now();
+      return (enrRes.enrollments ?? []).some(
+        (e) =>
+          e.state === 'active' &&
+          (!e.accessExpiresAt || new Date(e.accessExpiresAt).getTime() > now),
+      );
+    } catch {
+      return false;
+    }
+  };
 
   useEffect(() => {
     const onAuthChanged = (event: Event) => {
@@ -743,6 +836,10 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
       cachedAt = Date.now();
       setUser(nextUser);
       setAuthChecked(true);
+      void refreshEnrollmentAccess(nextUser).then((paid) => {
+        cachedHasPaidAccess = paid;
+        setHasPaidAccess(paid);
+      });
     };
     window.addEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
     return () => window.removeEventListener(AUTH_CHANGED_EVENT, onAuthChanged);
@@ -767,12 +864,16 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
 
     api
       .meOptional()
-      .then((res) => {
+      .then(async (res) => {
         if (cancelled) return;
         const nextUser = res.user ?? null;
+        const paid = await refreshEnrollmentAccess(nextUser);
+        if (cancelled) return;
         cachedUser = nextUser;
+        cachedHasPaidAccess = paid;
         cachedAt = Date.now();
         setUser(nextUser);
+        setHasPaidAccess(paid);
         setAuthChecked(true);
         if (!nextUser && isAuthRequiredPath(pathname)) {
           router.replace(`/login?next=${encodeURIComponent(pathname)}`);
@@ -781,8 +882,10 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
       .catch(() => {
         if (!cancelled) {
           cachedUser = null;
+          cachedHasPaidAccess = false;
           cachedAt = Date.now();
           setUser(null);
+          setHasPaidAccess(false);
           setAuthChecked(true);
         }
       });
@@ -791,12 +894,10 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
     };
   }, [pathname, router]);
 
-  // Keep logged-in students inside the collapsible StudentShell dashboard across all learning routes
-  // (/my, /courses, /coding, /visualize, /bank, /contests, /practice) so they are never kicked outside.
+  // ONLY paid enrolled students (plus Admin/Mentor staff) get the StudentShell Dashboard & left sidebar.
+  // Non-paid logged-in students see only the top ribbon (SiteHeader), with /my/* dashboard routes locked.
   const fullScreenIde = pathname.startsWith('/coding') || isPracticeIdePath(pathname);
-  const useStudentShell =
-    isStudentPath(pathname) &&
-    (isAuthRequiredPath(pathname) || Boolean(user));
+  const useStudentShell = isStudentPath(pathname) && Boolean(user) && hasPaidAccess;
 
   if (useStudentShell) {
     return (
@@ -812,11 +913,16 @@ export default function AppChrome({ children }: { children: React.ReactNode }) {
     return <div className="min-h-screen flex flex-col">{children}</div>;
   }
 
+  const showLockedDashboard =
+    authChecked && Boolean(user) && !hasPaidAccess && isUnpaidLockedDashboardPath(pathname);
+
   return (
     <>
       <GoogleOneTap enabled={authChecked && !user} />
       <SiteHeader user={user} authChecked={authChecked} />
-      <div className="flex-1 flex flex-col">{children}</div>
+      <div className="flex-1 flex flex-col">
+        {showLockedDashboard && user ? <LockedDashboardGate user={user} /> : children}
+      </div>
       {!fullScreenIde &&
         !pathname.startsWith('/admin') &&
         !pathname.startsWith('/studio') && <SiteFooter user={user} />}
